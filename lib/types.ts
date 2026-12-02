@@ -218,3 +218,35 @@ export type CoachRecommendation = {
 };
 
 export type CoachProfile = { about: CoachAbout; stats: CoachStats; recommendation: CoachRecommendation; aiEnabled?: boolean };
+
+// ── Balance check (lib/balance.ts) ──
+export type BalanceExercise = {
+  id: number;
+  displayName: string;
+  equipment: string;
+  pattern: string | null;
+  logType: LogType;
+  timesDone: number;
+  cue: string | null;
+  /** Which of the lagging muscles this one works. */
+  for: string[];
+};
+
+export type BalanceRec = {
+  part: string;
+  label: string;
+  severity: "missing" | "low";
+  title: string;
+  lines: string[];
+  why: string;
+  targets: { id: string; label: string; weekly: number }[];
+  exercises: BalanceExercise[];
+  quick: { name: string; blocks: RoutineBlockDTO[] };
+};
+
+export type BalanceCheck = {
+  enough: boolean;
+  sessions: number;
+  parts: { id: string; label: string; weekly: number; muscles: { id: string; label: string; weekly: number }[] }[];
+  recs: BalanceRec[];
+};

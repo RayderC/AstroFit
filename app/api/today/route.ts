@@ -4,6 +4,7 @@ import { listSessions } from "@/lib/repo/sessions";
 import { listRoutines } from "@/lib/repo/routines";
 import { readyToIncrease } from "@/lib/progression";
 import { muscleSets } from "@/lib/stats";
+import { balanceCheck } from "@/lib/balance";
 import { exerciseDisplayName } from "@/lib/exerciseSeed";
 
 // GET /api/today?weekStart=ISO&weekday=0-6  (both computed in the viewer's time zone)
@@ -43,6 +44,7 @@ export const GET = route(({ req, user }) => {
     program: program ? { ...program, schedule } : null,
     todayRoutine,
     muscles: muscleSets(user.id, new Date(Date.now() - 7 * 86400_000).toISOString()),
+    balance: balanceCheck(user.id),
     body,
   };
 });

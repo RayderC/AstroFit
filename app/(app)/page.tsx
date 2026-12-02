@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import Icon from "@/app/components/Icon";
 import Modal from "@/app/components/Modal";
 import MuscleHeatmap from "@/app/components/MuscleHeatmap";
+import BalanceCard from "@/app/components/BalanceCard";
 import SessionRow from "@/app/components/SessionRow";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
 import { fmtDistance, fmtDuration, fmtWeight, kgTo, parseDuration, toM } from "@/lib/units";
-import type { RoutineDTO, SessionSummary, Suggestion } from "@/lib/types";
+import type { BalanceCheck, RoutineDTO, SessionSummary, Suggestion } from "@/lib/types";
 
 type Today = {
   week: SessionSummary[];
@@ -20,7 +21,8 @@ type Today = {
   program: { id: number; name: string; goal: string; schedule: { weekday: number; routineId: number; name: string; hasCardio: boolean; hasLift: boolean }[] } | null;
   todayRoutine: RoutineDTO | null;
   muscles: Record<string, number>;
-  body: { date: string; weight_kg: number }[];
+  balance: BalanceCheck;
+  body:{ date: string; weight_kg: number }[];
 };
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -128,6 +130,10 @@ export default function TodayPage() {
           <Link href="/body" className="stat-card accent-cyan"><div className="stat-card-label">Body weight</div><div className="stat-card-value">{bw ? fmtWeight(bw.weight_kg, me.weightUnit) : "—"}</div>
             <div className="stat-card-sub">{bw ? `${me.weightUnit}${data.body[1] ? ` · ${bw.weight_kg >= data.body[1].weight_kg ? "+" : ""}${fmtWeight(bw.weight_kg - data.body[1].weight_kg, me.weightUnit)}` : ""}` : "Tap to log"}</div></Link>
         </div>
+      </div>
+
+      <div className="section">
+        <BalanceCard data={data.balance} />
       </div>
 
       <div className="grid-2 section">
