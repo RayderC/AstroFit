@@ -93,7 +93,7 @@ export function balanceCheck(userId: number, now = Date.now()): BalanceCheck {
       d.score += (LOW - weekly(m)) / LOW;
       const since = daysSince(m);
       d.lines.push(`${label(m)}: ${round(weekly(m))} sets a week` +
-        (since === null ? ", never trained" : since > 7 ? `, last trained ${since} days ago` : ""));
+        (since === null ? ", no direct work logged" : since > 7 ? `, last trained ${since} days ago` : ""));
     }
     // A whole body part missing matters more than one small muscle in it.
     d.score *= 1 + low.length / part.muscles.length;
@@ -152,9 +152,16 @@ function exercisePool(userId: number): PoolItem[] {
     .map(e => ({ ...e, timesDone: usage.get(e.id) ?? 0, rank: ranks.get(e.id) ?? 5 }));
 }
 
-/** Up to three per muscle, best first; lower rank is more standard, and ones you already do get a boost. */
+/** Easier to get to, so they win a tie. */
+const HANDY: Record<string, number> = { dumbbell: 0.2, bodyweight: 0.15, cable: 0.1, band: 0.05 };
+
+/**
+ * Up to three per muscle, best first; lower rank is more standard, and ones you already do get a boost.
+ * Oddball picks (rank 7+, like upright rows) only show up if you already do them.
+ */
 function pickExercises(pool: PoolItem[], targets: Muscle[]): BalanceExercise[] {
-  const score = (e: PoolItem) => e.rank - Math.min(e.timesDone, 6) * 0.4;
+  const score = (e: PoolItem) => e.rank - Math.min(e.timesDone, 6) * 0.4 - (HANDY[e.equipment] ?? 0);
+  pool = pool.filter(e => e.rank < 7 || e.timesDone > 0);
   const out: BalanceExercise[] = [];
   const seen = new Set<string>();
   for (const m of targets) {
