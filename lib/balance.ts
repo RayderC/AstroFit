@@ -1,5 +1,5 @@
 // Balance check: which body parts you've been skipping, and what to do about it.
-// Looks at the last four weeks of lifting, averages working sets per muscle per week, and flags
+// Looks at the last week of lifting, counts working sets per muscle, and flags
 // any muscle under LOW. Also catches two lopsided habits: pressing far more than pulling, and
 // quads far outweighing hamstrings. Each flag comes with exercises (leaning toward ones you
 // already do) and a short ready-to-start session.
@@ -10,13 +10,13 @@ import { exerciseCue } from "./exerciseCues";
 import type { BalanceCheck, BalanceExercise, BalanceRec, ExerciseDTO, RoutineBlockDTO } from "./types";
 
 const DAY = 86_400_000;
-const WINDOW_DAYS = 28;
+const WINDOW_DAYS = 7;
 /** Weekly sets under this for a muscle isn't enough to keep it, let alone build it. */
 export const LOW = 4;
 /** A solid week for one muscle. */
 export const TARGET = 10;
 /** Fewer lifting sessions than this in the window and there's too little to judge. */
-const MIN_SESSIONS = 3;
+const MIN_SESSIONS = 2;
 
 const WORKING = `st.done = 1 AND st.kind IN ('normal','failure')`;
 
@@ -40,14 +40,13 @@ const round = (n: number) => Math.round(n * 2) / 2;
 
 export function balanceCheck(userId: number, now = Date.now()): BalanceCheck {
   const from = new Date(now - WINDOW_DAYS * DAY).toISOString();
-  const sessions = db.prepare(`SELECT MIN(se.started_at) first, COUNT(DISTINCT se.id) n
+  const sessions = db.prepare(`SELECT COUNT(DISTINCT se.id) n
     FROM sessions se JOIN blocks b ON b.session_id = se.id JOIN sets st ON st.block_id = b.id
-    WHERE se.user_id = ? AND se.started_at >= ? AND b.kind = 'lift' AND ${WORKING}`).get(userId, from) as { first: string | null; n: number };
+    WHERE se.user_id = ? AND se.started_at >= ? AND b.kind = 'lift' AND ${WORKING}`).get(userId, from) as { n: number };
 
   if (sessions.n < MIN_SESSIONS) return { enough: false, sessions: sessions.n, parts: [], recs: [] };
 
-  // Someone who started logging two weeks ago shouldn't have their week averaged over four.
-  const weeks = Math.min(WINDOW_DAYS / 7, Math.max(1, (now - Date.parse(sessions.first!)) / (7 * DAY)));
+  const weeks = WINDOW_DAYS / 7;
 
   const rows = db.prepare(`SELECT e.primary_muscles p, e.secondary_muscles s, COUNT(st.id) n, MAX(se.started_at) last
     FROM sets st JOIN blocks b ON b.id = st.block_id JOIN sessions se ON se.id = b.session_id JOIN exercises e ON e.id = b.exercise_id

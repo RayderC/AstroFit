@@ -99,6 +99,8 @@ export type SessionSummary = {
   name: string;
   startedAt: string;
   endedAt: string | null;
+  /** "app", "strong" or "strava": where the workout was logged. */
+  source: string;
   durationS: number;
   liftSets: number;
   volumeKg: number;

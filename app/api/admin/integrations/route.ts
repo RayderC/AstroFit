@@ -1,9 +1,10 @@
 import { bad, route } from "@/lib/api";
 import { aiStatus } from "@/lib/coachAi";
 import { setSetting } from "@/lib/settings";
+import { saveStravaConfig, stravaStatus } from "@/lib/strava";
 
 /** Optional services and whether they're set up. Keys never leave the server, only their last few characters. */
-export const GET = route(() => ({ gemini: aiStatus() }), { admin: true });
+export const GET = route(() => ({ gemini: aiStatus(), strava: stravaStatus() }), { admin: true });
 
 export const PUT = route(({ body }) => {
   const b = body ?? {};
@@ -16,5 +17,9 @@ export const PUT = route(({ body }) => {
       setSetting("gemini_api_key", key);
     }
   }
-  return { gemini: aiStatus() };
+  if (b.strava !== undefined) {
+    if (b.strava === null) saveStravaConfig(null);
+    else saveStravaConfig({ clientId: String(b.strava?.clientId ?? "").trim(), clientSecret: String(b.strava?.clientSecret ?? "").trim() });
+  }
+  return { gemini: aiStatus(), strava: stravaStatus() };
 }, { admin: true });

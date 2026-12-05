@@ -14,6 +14,7 @@ const LOW = 4;
 const TARGET = 10;
 const SNOOZE_KEY = "astrofit.balanceSnooze";
 const SNOOZE_DAYS = 7;
+const OPEN_KEY = "astrofit.balanceOpen";
 
 function readSnoozed(): Record<string, number> {
   try {
@@ -22,11 +23,21 @@ function readSnoozed(): Record<string, number> {
   } catch { return {}; }
 }
 
-/** "Balance check": a bar per body part, then what you've been skipping and a button to fix it. */
+/** "Balance check": a quiet one-line strip that opens to a bar per body part, what you've been skipping, and a button to fix it. */
 export default function BalanceCard({ data }: { data: BalanceCheck }) {
   const [snoozed, setSnoozed] = useState<Record<string, number>>({});
   const [open, setOpen] = useState<BalanceRec | null>(null);
-  useEffect(() => setSnoozed(readSnoozed()), []);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setSnoozed(readSnoozed());
+    setExpanded(localStorage.getItem(OPEN_KEY) === "1");
+  }, []);
+
+  function toggleOpen() {
+    const next = !expanded;
+    localStorage.setItem(OPEN_KEY, next ? "1" : "0");
+    setExpanded(next);
+  }
 
   function snooze(part: string) {
     const next = { ...readSnoozed(), [part]: Date.now() + SNOOZE_DAYS * 86400_000 };
@@ -34,24 +45,22 @@ export default function BalanceCard({ data }: { data: BalanceCheck }) {
     setSnoozed(next);
   }
 
-  if (!data.enough) {
-    return (
-      <div className="card">
-        <div className="card-header"><span className="card-title">Balance check</span><Icon name="target" className="text-cyan" /></div>
-        <p className="text-muted" style={{ fontSize: 13 }}>
-          Log {3 - data.sessions} more lifting workout{3 - data.sessions === 1 ? "" : "s"} and this will tell you which body parts you&apos;re skipping, with exercises to fix it.
-        </p>
-      </div>
-    );
-  }
-
-  const recs = data.recs.filter(r => !snoozed[r.part]);
-  const hidden = data.recs.length - recs.length;
+  const recs = data.enough ? data.recs.filter(r => !snoozed[r.part]) : [];
+  const hidden = data.enough ? data.recs.length - recs.length : 0;
+  const need = 2 - data.sessions;
+  const summary = !data.enough
+    ? `Log ${need} more lifting workout${need === 1 ? "" : "s"} this week to see this`
+    : recs.length ? `${recs.length} thing${recs.length === 1 ? "" : "s"} to look at` : "All balanced";
 
   return (
-    <div className="card">
-      <div className="card-header"><span className="card-title">Balance check · last 4 weeks</span><span className="row-sub">sets / week</span></div>
-
+    <div className={`balance-strip ${expanded ? "open" : ""}`}>
+      <button className="balance-strip-head" onClick={() => toggleOpen()} aria-expanded={expanded} disabled={!data.enough}>
+        <Icon name="target" size={14} />
+        <span>Balance · last 7 days</span>
+        <span className={`balance-strip-sum ${recs.length ? "warn" : ""}`}>{summary}</span>
+        {data.enough && <Icon name="chevron" size={14} className="balance-strip-chev" />}
+      </button>
+      {expanded && data.enough && <div className="balance-strip-body">
       <div className="balance-bars">
         {data.parts.map(p => {
           const lowest = Math.min(...p.muscles.map(m => m.weekly));
@@ -94,6 +103,7 @@ export default function BalanceCard({ data }: { data: BalanceCheck }) {
         </button>
       )}
 
+      </div>}
       {open && <FixModal rec={open} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -179,7 +189,7 @@ function FixModal({ rec, onClose }: { rec: BalanceRec; onClose: () => void }) {
           );
         })}
         <p className="form-hint" style={{ margin: 0 }}>
-          The session is 3 sets each, 10–15 reps on the smaller moves and 8–12 on the big ones, with the form tip as the exercise note. Twice a week, that clears the flag in about three weeks.
+          The session is 3 sets each, 10–15 reps on the smaller moves and 8–12 on the big ones, with the form tip as the exercise note. Do it once or twice this week and the flag clears.
         </p>
       </div>
     </Modal>

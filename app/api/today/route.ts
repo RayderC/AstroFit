@@ -5,6 +5,7 @@ import { listRoutines } from "@/lib/repo/routines";
 import { readyToIncrease } from "@/lib/progression";
 import { muscleSets } from "@/lib/stats";
 import { balanceCheck } from "@/lib/balance";
+import { maybeSync } from "@/lib/strava";
 import { exerciseDisplayName } from "@/lib/exerciseSeed";
 
 // GET /api/today?weekStart=ISO&weekday=0-6  (both computed in the viewer's time zone)
@@ -14,6 +15,7 @@ export const GET = route(({ req, user }) => {
   const weekday = Number(q.get("weekday"));
   if (isNaN(Date.parse(weekStart)) || !(weekday >= 0 && weekday <= 6)) throw bad("weekStart and weekday required");
 
+  maybeSync(user.id);
   const week = listSessions(user.id, { from: weekStart });
   const recent = listSessions(user.id, { limit: 5 });
 

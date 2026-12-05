@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Icon from "@/app/components/Icon";
 import PushCard from "@/app/components/PushCard";
+import StravaCard from "@/app/components/StravaCard";
 import SignInsCard from "@/app/components/SignInsCard";
 import { RestModal } from "@/app/components/session/LiftCard";
 import { useMe } from "@/app/components/MeContext";
@@ -49,6 +50,8 @@ export default function SettingsPage() {
       </div>
 
       <PushCard />
+
+      <StravaCard />
 
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Your data</div>

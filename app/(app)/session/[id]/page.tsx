@@ -10,6 +10,7 @@ import RestTimerBar, { useRestTimer } from "@/app/components/RestTimer";
 import LiftCard from "@/app/components/session/LiftCard";
 import CardioCard from "@/app/components/session/CardioCard";
 import ActivityPicker from "@/app/components/ActivityPicker";
+import StravaSend from "@/app/components/session/StravaSend";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, M_PER_MI, type DistanceUnit, type WeightUnit } from "@/lib/units";
@@ -184,9 +185,12 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       </div>
 
       <div className="session-actions">
+        {!finished && err && <p className="form-error" style={{ margin: 0 }}>{err}</p>}
+        {!finished && <button className="btn-primary btn-lg" onClick={finish} disabled={busy}><Icon name="check" /> {busy ? "Saving…" : "Finish workout"}</button>}
         <button className="btn-secondary btn-lg" onClick={() => setPicker(true)}><Icon name="plus" /> Add exercises</button>
         <button className="btn-secondary btn-lg" onClick={() => setCardioPick(true)}><Icon name="run" /> Add cardio</button>
         <button className="btn-danger" onClick={discard}>{finished ? "Delete workout" : "Discard workout"}</button>
+        {finished && <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />}
       </div>
 
       <RestTimerBar t={rest} />
@@ -259,6 +263,7 @@ function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; reco
           </ul>
         </>
       )}
+      <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />
     </Modal>
   );
 }

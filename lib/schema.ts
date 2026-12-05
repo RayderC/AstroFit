@@ -273,3 +273,28 @@ CREATE TABLE sign_ins (
 );
 CREATE INDEX sign_ins_user ON sign_ins(user_id, at);
 `;
+
+// 6: Strava link (import activities, send workouts when asked)
+export const SCHEMA_V6 = `
+CREATE TABLE IF NOT EXISTS strava_links (
+  user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  athlete_id    INTEGER NOT NULL UNIQUE,
+  athlete_name  TEXT,
+  access_token  TEXT    NOT NULL,
+  refresh_token TEXT    NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  scope         TEXT,
+  pull          INTEGER NOT NULL DEFAULT 1,
+  last_sync     TEXT,
+  created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS strava_uploads (
+  session_id  INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  upload_id   INTEGER,
+  strava_id   INTEGER,
+  status      TEXT    NOT NULL,
+  error       TEXT,
+  updated_at  TEXT    NOT NULL
+);
+`;

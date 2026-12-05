@@ -132,10 +132,6 @@ export default function TodayPage() {
         </div>
       </div>
 
-      <div className="section">
-        <BalanceCard data={data.balance} />
-      </div>
-
       <div className="grid-2 section">
         <div className="card">
           <div className="card-header"><span className="card-title">Ready to go up</span><Icon name="up" className="text-cyan" /></div>
@@ -159,6 +155,10 @@ export default function TodayPage() {
         {data.recent.length === 0
           ? <div className="empty-state"><div className="empty-state-title">No workouts yet</div><div className="empty-state-desc">Start one above, or import your Strong history from Settings.</div></div>
           : <div className="row-list">{data.recent.map(s => <SessionRow key={s.id} s={s} />)}</div>}
+      </div>
+
+      <div className="section">
+        <BalanceCard data={data.balance} />
       </div>
 
       {cardio === "pick" && <ActivityPicker onClose={() => setCardio(null)} onPick={id => setCardio(id)} />}

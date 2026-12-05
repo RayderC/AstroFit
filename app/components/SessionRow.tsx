@@ -14,6 +14,7 @@ export default function SessionRow({ s }: { s: SessionSummary }) {
         <span className="row-title">
           {s.hasLift && <span className="dot lift" />}{s.hasCardio && <span className="dot cardio" />}
           {s.name}
+          {s.source === "strava" && <span className="badge badge-strava">Strava</span>}
         </span>
         <span className="row-sub">{d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
       </div>

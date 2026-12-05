@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
-import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, seedLibrary } from "./schema";
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, seedLibrary } from "./schema";
 import { isV1Database, migrateFromV1 } from "./migrateV1";
 
 export const DB_PATH = process.env.DATABASE_PATH || path.join(process.cwd(), "astrofit.db");
@@ -35,6 +35,8 @@ const MIGRATIONS: ((db: Database.Database) => void)[] = [
   db => { db.exec(SCHEMA_V4); },
   // 5: sign-in history
   db => { db.exec(SCHEMA_V5); },
+  // 6: Strava link
+  db => { db.exec(SCHEMA_V6); },
 ];
 
 /** The schema version this build knows. A backup from a newer build can't be restored into it. */

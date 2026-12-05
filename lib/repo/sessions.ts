@@ -159,7 +159,7 @@ export function listSessions(userId: number, opts: { from?: string; to?: string;
     N.set(n.session_id, a);
   }
   return rows.map(r => ({
-    id: r.id, name: r.name, startedAt: r.started_at, endedAt: r.ended_at,
+    id: r.id, name: r.name, startedAt: r.started_at, endedAt: r.ended_at, source: r.source,
     durationS: durationOf(r),
     liftSets: L.get(r.id)?.n ?? 0, volumeKg: L.get(r.id)?.vol ?? 0,
     cardioS: C.get(r.id)?.s ?? 0, cardioM: C.get(r.id)?.m ?? 0,

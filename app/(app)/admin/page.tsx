@@ -3,6 +3,7 @@
 import { useState } from "react";
 import BackupsCard from "@/app/components/BackupsCard";
 import GeminiSetup from "@/app/components/GeminiSetup";
+import StravaSetup from "@/app/components/StravaSetup";
 import SsoSetup from "@/app/components/SsoSetup";
 import UpdateNotice from "@/app/components/UpdateNotice";
 import Icon from "@/app/components/Icon";
@@ -73,6 +74,7 @@ export default function AdminPage() {
         <div className="section-header"><h2 className="section-title">Optional services</h2></div>
         <GeminiSetup />
         <p className="settings-hint">On Google&apos;s free tier, what&apos;s sent to Gemini may be used to improve Google&apos;s products. Coach notes send training and body stats and the plan, never names or usernames.</p>
+        <StravaSetup />
       </div>
       <SsoSetup appName="AstroFit" />
       <BackupsCard appName="AstroFit" what="every workout, routine, food and body entry" />
