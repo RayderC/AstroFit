@@ -298,3 +298,13 @@ CREATE TABLE IF NOT EXISTS strava_uploads (
   updated_at  TEXT    NOT NULL
 );
 `;
+
+// 7: personal keys for sending workouts in from a phone (iPhone Shortcuts, Health Auto Export)
+export const SCHEMA_V7 = `
+CREATE TABLE IF NOT EXISTS import_keys (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  key_hash   TEXT    NOT NULL UNIQUE,
+  created_at TEXT    NOT NULL,
+  last_used  TEXT
+);
+`;

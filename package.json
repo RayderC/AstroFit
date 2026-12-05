@@ -13,6 +13,8 @@
     "@zxing/library": "^0.21.3",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.5.0",
+    "fflate": "^0.8.3",
+    "fit-file-parser": "^6.2.10",
     "iron-session": "^8.0.4",
     "next": "^16.4.5",
     "react": "19.2.3",

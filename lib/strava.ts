@@ -8,6 +8,7 @@ import { getSetting, keyHint, setSetting } from "./settings";
 import { getSession, durationOf, ownSession } from "./repo/sessions";
 import { fmtWeight, fmtDistance, fmtDuration } from "./units";
 import type { RoutePoint } from "./geo";
+import { isStrength, saveIncoming } from "./cardioImport";
 
 const API = "https://www.strava.com/api/v3";
 const SCOPE = "read,activity:read_all,activity:write";
@@ -136,25 +137,6 @@ type StravaActivity = {
   external_id?: string | null; trainer?: boolean; description?: string | null; manual?: boolean;
 };
 
-const IN_MAP: Record<string, string> = {
-  Run: "Running", TrailRun: "Running", VirtualRun: "Treadmill", Walk: "Walking", Hike: "Hiking",
-  Ride: "Cycling", MountainBikeRide: "Cycling", GravelRide: "Cycling", EBikeRide: "Cycling", EMountainBikeRide: "Cycling", Velomobile: "Cycling",
-  VirtualRide: "Stationary Bike", Rowing: "Rowing", VirtualRow: "Rowing", Swim: "Swimming",
-  Elliptical: "Elliptical", StairStepper: "Stair Climber", HighIntensityIntervalTraining: "HIIT",
-};
-/** Lifting stays in AstroFit, and these are almost always our own workouts coming back. */
-const SKIP_SPORTS = new Set(["WeightTraining"]);
-
-function activityTypeFor(userId: number, a: StravaActivity): number {
-  const sport = a.sport_type || a.type || "Workout";
-  const name = IN_MAP[sport] ?? (a.trainer && (sport === "Run") ? "Treadmill" : sport.replace(/([a-z])([A-Z])/g, "$1 $2"));
-  const found = db.prepare("SELECT id FROM activity_types WHERE name = ? COLLATE NOCASE AND (is_builtin = 1 OR created_by = ?) ORDER BY is_builtin DESC LIMIT 1")
-    .get(name, userId) as { id: number } | undefined;
-  if (found) return found.id;
-  return Number(db.prepare("INSERT INTO activity_types (name, has_distance, icon, is_builtin, created_by) VALUES (?, ?, 'other', 0, ?)")
-    .run(name, a.distance > 0 ? 1 : 0, userId).lastInsertRowid);
-}
-
 async function routeFor(userId: number, a: StravaActivity): Promise<RoutePoint[] | null> {
   if (a.manual || !a.distance) return null;
   try {
@@ -177,27 +159,19 @@ async function routeFor(userId: number, a: StravaActivity): Promise<RoutePoint[]
 
 /** Imports one activity. Returns false when skipped (lifting, our own upload, or already here). */
 export async function importActivity(userId: number, a: StravaActivity): Promise<boolean> {
-  if (SKIP_SPORTS.has(a.sport_type)) return false;
+  if (isStrength(a.sport_type || a.type || "")) return false;
   if (a.external_id?.startsWith("astrofit-")) return false;
   if (db.prepare("SELECT 1 FROM strava_uploads u JOIN sessions s ON s.id = u.session_id WHERE s.user_id = ? AND u.strava_id = ?").get(userId, a.id)) return false;
   if (db.prepare("SELECT 1 FROM sessions WHERE user_id = ? AND source = 'strava' AND source_key = ?").get(userId, String(a.id))) return false;
-
-  const route = await routeFor(userId, a);
-  const started = new Date(a.start_date).toISOString();
-  const ended = new Date(Date.parse(a.start_date) + a.elapsed_time * 1000).toISOString();
-  const calories = a.calories ?? (a.kilojoules ? Math.round(a.kilojoules / 4.184 / 0.24) : null); // rides report work, not calories
-  return db.transaction(() => {
-    if (db.prepare("SELECT 1 FROM sessions WHERE user_id = ? AND source = 'strava' AND source_key = ?").get(userId, String(a.id))) return false;
-    const typeId = activityTypeFor(userId, a);
-    const sid = Number(db.prepare(`INSERT INTO sessions (user_id, name, started_at, ended_at, paused_s, notes, source, source_key)
-      VALUES (?, ?, ?, ?, ?, ?, 'strava', ?)`).run(userId, (a.name || "Strava activity").slice(0, 100), started, ended,
-      Math.max(0, a.elapsed_time - a.moving_time), a.description?.slice(0, 2000) || null, String(a.id)).lastInsertRowid);
-    const bid = Number(db.prepare("INSERT INTO blocks (session_id, kind, position, activity_type_id) VALUES (?, 'cardio', 0, ?)").run(sid, typeId).lastInsertRowid);
-    db.prepare(`INSERT INTO cardio (block_id, duration_s, distance_m, elevation_m, avg_hr, calories, route, done) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`)
-      .run(bid, a.moving_time || a.elapsed_time, a.distance || null, a.total_elevation_gain || null,
-        a.average_heartrate ? Math.round(a.average_heartrate) : null, calories, route ? JSON.stringify(route) : null);
-    return true;
-  })();
+  const sport = a.sport_type || a.type || "Workout";
+  const r = saveIncoming(userId, "strava", String(a.id), {
+    start: a.start_date, elapsedS: a.elapsed_time, movingS: a.moving_time, distanceM: a.distance,
+    elevationM: a.total_elevation_gain, avgHr: a.average_heartrate,
+    calories: a.calories ?? (a.kilojoules ? a.kilojoules / 4.184 / 0.24 : null), // rides report work, not calories
+    kind: a.trainer && !/virtual/i.test(sport) ? `Indoor ${sport}` : sport,
+    name: a.name, notes: a.description, route: await routeFor(userId, a),
+  });
+  return r.imported;
 }
 
 export async function importById(userId: number, activityId: number) {

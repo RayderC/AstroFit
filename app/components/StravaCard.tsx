@@ -25,13 +25,12 @@ export default function StravaCard() {
     finally { setBusy(false); }
   }
 
-  if (!data) return null;
+  // Hidden entirely until an admin sets Strava up on the Admin page.
+  if (!data?.available) return null;
   return (
     <div className="card section">
       <div className="card-title" style={{ marginBottom: 6 }}>Strava</div>
-      {!data.available ? (
-        <p className="settings-hint">Not set up on this server yet. An admin can turn it on from the Admin page.</p>
-      ) : !data.linked ? (
+      {!data.linked ? (
         <div className="settings-row">
           <div><div className="settings-label">Link your Strava account</div><div className="settings-hint">Runs, rides and other activities come in automatically. You choose which workouts to send back.</div></div>
           <a className="btn-strava" href="/api/strava/connect">Connect with Strava</a>

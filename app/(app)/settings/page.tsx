@@ -56,6 +56,10 @@ export default function SettingsPage() {
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Your data</div>
         <div className="settings-row">
+          <div><div className="settings-label">Import runs</div><div className="settings-hint">From Strava, GPX/FIT files, or automatically from your iPhone</div></div>
+          <Link href="/settings/runs" className="btn-secondary btn-sm"><Icon name="run" size={14} /> Set up</Link>
+        </div>
+        <div className="settings-row">
           <div><div className="settings-label">Import from Strong</div><div className="settings-hint">Bring in your Strong workout history (CSV export)</div></div>
           <Link href="/settings/import" className="btn-secondary btn-sm"><Icon name="upload" size={14} /> Import</Link>
         </div>
