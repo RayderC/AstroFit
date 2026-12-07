@@ -173,7 +173,7 @@ export default function RunsImportPage() {
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>From a file</div>
         <div className="settings-row">
-          <div><div className="settings-label">Strava archive or activity files</div><div className="settings-hint">A Strava archive (.zip), or GPX, TCX or FIT files. Runs already here are skipped, so importing twice is fine.</div></div>
+          <div><div className="settings-label">Strava archive or activity files</div><div className="settings-hint">Free. A Strava archive (.zip), or GPX, TCX or FIT files. Runs already here are skipped, so you can import your whole archive again once a month and only the new runs come in.</div></div>
           <button className="btn-primary btn-sm" disabled={busy} onClick={() => input.current?.click()}><Icon name="upload" size={14} /> Choose</button>
           <input ref={input} type="file" multiple hidden accept=".zip,.gpx,.tcx,.fit,.gz" onChange={e => e.target.files?.length && importFiles(e.target.files)} />
         </div>
@@ -192,16 +192,17 @@ export default function RunsImportPage() {
         {guide === "strava" && (
           <ol className="guide-steps">
             <li><b>Everything:</b> on strava.com, go to Settings → My Account → <b>Download or Delete Your Account</b> → Request your archive. Strava emails a link, usually within a few hours. Import the .zip here as it is.</li>
-            <li><b>One run:</b> open it on strava.com, tap ⋯ → <b>Export GPX</b>, and import that file.</li>
+            <li><b>One run:</b> open it on strava.com, tap ⋯ → <b>Export GPX</b>, and import that file. On a phone, switch the browser to the desktop site first: the Strava app can&apos;t export.</li>
           </ol>
         )}
       </div>
 
       <div className="card section">
-        <div className="card-title" style={{ marginBottom: 6 }}>Automatically from your iPhone</div>
+        <div className="card-title" style={{ marginBottom: 6 }}>Automatically from your iPhone (paid app)</div>
         <p className="settings-hint">
           Once this is set up, every run you record in Strava shows up here by itself. Strava saves the run to Apple Health,
-          and an app on your iPhone sends it on to AstroFit. It takes about 5 minutes, once.
+          and the Health Auto Export app sends it on to AstroFit. That app&apos;s automatic sending is a paid upgrade, and there&apos;s
+          no free way to do it: iPhone Shortcuts can&apos;t read workouts. Not paying? Use <b>From a file</b> above.
         </p>
 
         <div className="setup-step">
@@ -247,7 +248,7 @@ export default function RunsImportPage() {
           <div className="setup-num">3</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="settings-label">Paste the address and key into Health Auto Export on your iPhone</div>
-            <div className="settings-hint">Tap below for the steps. Sending automatically needs the app&apos;s paid upgrade. Rather not pay? Use <b>From a file</b> above instead.</div>
+            <div className="settings-hint">Tap below for the steps.</div>
             <div className="form-stack" style={{ marginTop: 8 }}>
               <Toggle id="hae">Health Auto Export app (easiest, includes the map)</Toggle>
               {guide === "hae" && (
