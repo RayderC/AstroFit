@@ -38,6 +38,8 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
   const [modal, setModal] = useState<null | "range" | "rest" | "note" | "swap">(null);
   const [alts, setAlts] = useState<ExerciseDTO[] | null>(null);
   const [err, setErr] = useState("");
+  // The field being typed in gets a − / + bar under its row, like Strong's keypad.
+  const [focus, setFocus] = useState<{ id: number; k: keyof Draft } | null>(null);
   // Swipe a set left to reveal Delete, like Strong. Only one row is open at a time.
   const [swipe, setSwipe] = useState<{ id: number; dx: number } | null>(null);
   const touch = useRef<{ id: number; x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
@@ -220,6 +222,9 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
           const ph = (k: "w" | "r" | "d") => !p ? "" : k === "w" ? fmtWeight(p.weightKg, unit) : k === "r" ? String(p.reps ?? "") : fmtDuration(p.durationS);
           const setD = (k: keyof Draft, v: string) => setDrafts(x => ({ ...x, [s.id]: { ...d, [k]: v } }));
           const dx = swipe?.id === s.id ? swipe.dx : 0;
+          const focusOn = (k: keyof Draft) => () => setFocus({ id: s.id, k });
+          const blur = () => { setFocus(null); commit(s); };
+          const stepK = focus?.id === s.id && !s.done ? focus.k : null;
           return (
             <div key={s.id} className="set-swipe">
             {dx < 0 && <button className="set-swipe-del" onClick={() => removeSet(s)} aria-label={`Delete set ${labels[i]}`}><Icon name="trash" size={16} /> Delete</button>}
@@ -229,20 +234,21 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
               <span className="set-prev">{prevText}</span>
               {lt !== "time" && (
                 <input className="set-input" inputMode="decimal" value={d.w} placeholder={ph("w")}
-                  onChange={e => setD("w", e.target.value.replace(/[^\d.,]/g, ""))} onBlur={() => commit(s)} aria-label="Weight" />
+                  onChange={e => setD("w", e.target.value.replace(/[^\d.,]/g, ""))} onFocus={focusOn("w")} onBlur={blur} aria-label="Weight" />
               )}
               {lt !== "time" && (
                 <input className="set-input" inputMode="numeric" value={d.r} placeholder={ph("r")}
-                  onChange={e => setD("r", e.target.value.replace(/\D/g, ""))} onBlur={() => commit(s)} aria-label="Reps" />
+                  onChange={e => setD("r", e.target.value.replace(/\D/g, ""))} onFocus={focusOn("r")} onBlur={blur} aria-label="Reps" />
               )}
               {lt === "time" && (
                 <input className="set-input span2" inputMode="numeric" value={d.d} placeholder={ph("d") || "m:ss"}
-                  onChange={e => setD("d", e.target.value.replace(/[^\d:]/g, ""))} onBlur={() => commit(s)} aria-label="Time" />
+                  onChange={e => setD("d", e.target.value.replace(/[^\d:]/g, ""))} onFocus={focusOn("d")} onBlur={blur} aria-label="Time" />
               )}
               <button className={`set-check ${s.done ? "on" : ""}`} onClick={() => toggleDone(s, i)} aria-label={s.done ? "Mark not done" : "Complete set"}>
                 <Icon name="check" size={16} />
               </button>
             </div>
+            {stepK && <Stepper k={stepK} unit={unit} value={d[stepK] || ph(stepK)} onStep={v => setD(stepK, v)} />}
             </div>
           );
         })}
@@ -285,6 +291,26 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
         <ExercisePicker title="Replace with…" multi={false} only={alts} onClose={() => setModal(null)}
           onPick={async ([id]) => { setModal(null); await blockPatch({ exerciseId: id }); }} />
       )}
+    </div>
+  );
+}
+
+/** − / + buttons for the field being typed in. Pressing them keeps the keyboard up. */
+function Stepper({ k, unit, value, onStep }: { k: keyof Draft; unit: string; value: string; onStep: (v: string) => void }) {
+  const step = k === "r" ? 1 : k === "d" ? 5 : unit === "kg" ? 2.5 : 5;
+  const what = k === "r" ? "rep" : k === "d" ? "sec" : unit;
+  function bump(dir: 1 | -1) {
+    if (k === "d") return onStep(fmtDuration(Math.max(0, (parseDuration(value) ?? 0) + dir * step)));
+    const n = Math.max(0, (parseNum(value) ?? 0) + dir * step);
+    onStep(String(k === "r" ? Math.round(n) : Math.round(n * 100) / 100));
+  }
+  // Stops the tap from taking focus away from the input (that would close the keyboard).
+  const keep = (e: React.SyntheticEvent) => e.preventDefault();
+  return (
+    <div className="set-stepper">
+      <button type="button" onMouseDown={keep} onPointerDown={keep} onClick={() => bump(-1)} aria-label={`Minus ${step} ${what}`}>− {step}</button>
+      <span>{k === "r" ? "Reps" : k === "d" ? "Time" : `Weight (${unit})`}</span>
+      <button type="button" onMouseDown={keep} onPointerDown={keep} onClick={() => bump(1)} aria-label={`Plus ${step} ${what}`}>+ {step}</button>
     </div>
   );
 }

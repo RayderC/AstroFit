@@ -152,6 +152,7 @@ export default function RunsImportPage() {
   async function makeKey() {
     if (key?.exists && !confirm("Make a new key? Anything using the old one stops working until you paste the new one in.")) return;
     setKey(await api<KeyStatus>("/api/import/key", { method: "POST" }));
+    setGuide("hae");
   }
 
   const copy = (t: string) => navigator.clipboard?.writeText(t);
@@ -199,49 +200,79 @@ export default function RunsImportPage() {
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Automatically from your iPhone</div>
         <p className="settings-hint">
-          Strava can save every run to Apple Health, and your iPhone can pass them on to AstroFit. First, in the Strava app: <b>You → ⚙ Settings → Applications, Services, and Devices → Health</b>, and turn it on.
+          Once this is set up, every run you record in Strava shows up here by itself. Strava saves the run to Apple Health,
+          and an app on your iPhone sends it on to AstroFit. It takes about 5 minutes, once.
         </p>
-        <div className="settings-row">
+
+        <div className="setup-step">
+          <div className="setup-num">1</div>
           <div>
-            <div className="settings-label">Your import key</div>
-            <div className="settings-hint">{key?.exists ? `Made ${new Date(key.createdAt!).toLocaleDateString()}${key.lastUsed ? ` · last run received ${new Date(key.lastUsed).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : " · nothing received yet"}` : "Your phone uses this to send runs in."}</div>
-          </div>
-          <div className="flex gap-2">
-            {key?.exists && <button className="btn-ghost btn-sm" onClick={async () => { if (confirm("Turn off automatic import? The key stops working.")) setKey(await api<KeyStatus>("/api/import/key", { method: "DELETE" })); }}>Turn off</button>}
-            <button className={key?.exists ? "btn-secondary btn-sm" : "btn-primary btn-sm"} onClick={makeKey}>{key?.exists ? "New key" : "Make a key"}</button>
+            <div className="settings-label">Let Strava save runs to Apple Health</div>
+            <div className="settings-hint">In the Strava app: <b>You → ⚙ Settings → Applications, Services, and Devices → Health</b>, and turn it on.</div>
           </div>
         </div>
-        {key?.key && (
-          <div className="form-stack" style={{ marginTop: 6 }}>
-            <p className="settings-hint" style={{ margin: 0 }}>Copy these now. The key won&apos;t be shown again (you can always make a new one).</p>
-            <div className="form-group"><label className="form-label">Address</label>
-              <div className="flex gap-2"><input className="form-input" readOnly value={endpoint} onFocus={e => e.target.select()} /><button className="btn-secondary btn-sm" onClick={() => copy(endpoint)}>Copy</button></div></div>
-            <div className="form-group"><label className="form-label">Key</label>
-              <div className="flex gap-2"><input className="form-input" readOnly value={key.key} onFocus={e => e.target.select()} /><button className="btn-secondary btn-sm" onClick={() => copy(key.key!)}>Copy</button></div></div>
+
+        <div className="setup-step">
+          <div className="setup-num">2</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="settings-label">Make your import key</div>
+            <div className="settings-hint">
+              This gives you an <b>address</b> (where your phone sends runs) and a <b>key</b> (a password that proves the runs are yours).
+              You don&apos;t do anything with them here: you paste both into an app on your iPhone in step 3.
+            </div>
+            <div className="settings-hint" style={{ marginTop: 4 }}>
+              {key?.exists ? `Key made ${new Date(key.createdAt!).toLocaleDateString()}${key.lastUsed ? ` · last run received ${new Date(key.lastUsed).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : " · nothing received yet"}` : "No key yet."}
+            </div>
+            <div className="flex gap-2" style={{ marginTop: 8, flexWrap: "wrap" }}>
+              <button className={key?.exists ? "btn-secondary btn-sm" : "btn-primary btn-sm"} onClick={makeKey}>{key?.exists ? "Make a new key" : "Make a key"}</button>
+              {key?.exists && <button className="btn-ghost btn-sm" onClick={async () => { if (confirm("Turn off automatic import? The key stops working.")) setKey(await api<KeyStatus>("/api/import/key", { method: "DELETE" })); }}>Turn off</button>}
+            </div>
+            {key?.exists && (
+              <div className="form-stack" style={{ marginTop: 10 }}>
+                <div className="form-group"><label className="form-label">Address</label>
+                  <div className="flex gap-2"><input className="form-input key-input" readOnly value={endpoint} onFocus={e => e.target.select()} /><button className="btn-secondary btn-sm" onClick={() => copy(endpoint)}>Copy</button></div></div>
+                {key.key ? (
+                  <div className="form-group"><label className="form-label">Key</label>
+                    <div className="flex gap-2"><input className="form-input key-input" readOnly value={key.key} onFocus={e => e.target.select()} /><button className="btn-secondary btn-sm" onClick={() => copy(key.key!)}>Copy</button></div>
+                    <p className="settings-hint" style={{ margin: "4px 0 0" }}>Copy it now: for safety it&apos;s only shown this once. Lost it? Tap <b>Make a new key</b> and paste the new one in instead.</p></div>
+                ) : (
+                  <p className="settings-hint" style={{ margin: 0 }}>Key: hidden for safety. If you no longer have it, tap <b>Make a new key</b>.</p>
+                )}
+              </div>
+            )}
           </div>
-        )}
-        {key?.exists && <>
-          <Toggle id="hae">Health Auto Export app: easiest, includes the map</Toggle>
-          {guide === "hae" && (
-            <ol className="guide-steps">
-              <li>Install <b>Health Auto Export – JSON+CSV</b> from the App Store. Automatic sending needs its paid upgrade.</li>
-              <li>Open <b>Automations → New → REST API</b>.</li>
-              <li>URL: the address above. Under <b>Headers</b>, add <b>Authorization</b> with the value <b>Bearer </b> followed by your key.</li>
-              <li>Data type: <b>Workouts</b>. Turn on <b>Include route data</b>. Format: <b>JSON</b>. Period: <b>Since last sync</b>.</li>
-              <li>Turn the automation on, and tap <b>Manual export</b> once to send what&apos;s already there.</li>
-            </ol>
-          )}
-          <Toggle id="shortcut">Free iPhone Shortcut: time, distance and calories, no map</Toggle>
-          {guide === "shortcut" && (
-            <ol className="guide-steps">
-              <li>Open <b>Shortcuts → Automation → New Automation → Time of Day</b> (say 10 PM, daily), set to <b>Run Immediately</b>.</li>
-              <li>Add <b>Find Health Samples</b>: Type <b>Workouts</b>, Start Date <b>is in the last 1 day</b>.</li>
-              <li>Add <b>Repeat with Each</b>, and inside it a <b>Dictionary</b> with: <b>type</b> = Repeat Item&apos;s Type, <b>start</b> = Repeat Item&apos;s Start Date (format ISO 8601), <b>durationS</b> = Repeat Item&apos;s Duration in seconds, <b>distance</b> = Repeat Item&apos;s Distance, <b>distanceUnit</b> = mi or km, <b>calories</b> = Repeat Item&apos;s Active Energy.</li>
-              <li>Still inside the repeat, add <b>Get Contents of URL</b>: the address above, Method <b>POST</b>, header <b>Authorization</b> = <b>Bearer </b> plus your key, Request Body <b>File</b> = the Dictionary.</li>
-              <li>If your iPhone&apos;s Shortcuts doesn&apos;t offer Workouts in Find Health Samples, use the Health Auto Export option above instead.</li>
-            </ol>
-          )}
-        </>}
+        </div>
+
+        <div className="setup-step">
+          <div className="setup-num">3</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="settings-label">Paste the address and key into an app on your iPhone</div>
+            <div className="settings-hint">Pick one. Tap it for the steps.</div>
+            <div className="form-stack" style={{ marginTop: 8 }}>
+              <Toggle id="hae">Health Auto Export app (easiest, includes the map)</Toggle>
+              {guide === "hae" && (
+                <ol className="guide-steps">
+                  <li>Install <b>Health Auto Export – JSON+CSV</b> from the App Store. Sending automatically needs its paid upgrade.</li>
+                  <li>Open <b>Automations → New → REST API</b>.</li>
+                  <li><b>URL:</b> paste the <b>Address</b> from step 2.</li>
+                  <li>Under <b>Headers</b>, add one: name <b>Authorization</b>, value <b>Bearer</b>, a space, then paste your <b>Key</b>. For example: <code>Bearer abc123…</code></li>
+                  <li>Data type: <b>Workouts</b>. Turn on <b>Include route data</b>. Format: <b>JSON</b>. Period: <b>Since last sync</b>.</li>
+                  <li>Turn the automation on, and tap <b>Manual export</b> once to send what&apos;s already there. Come back here: step 2 should say when the last run was received.</li>
+                </ol>
+              )}
+              <Toggle id="shortcut">Free iPhone Shortcut (time, distance and calories, no map)</Toggle>
+              {guide === "shortcut" && (
+                <ol className="guide-steps">
+                  <li>Open <b>Shortcuts → Automation → New Automation → Time of Day</b> (say 10 PM, daily), set to <b>Run Immediately</b>.</li>
+                  <li>Add <b>Find Health Samples</b>: Type <b>Workouts</b>, Start Date <b>is in the last 1 day</b>.</li>
+                  <li>Add <b>Repeat with Each</b>, and inside it a <b>Dictionary</b> with: <b>type</b> = Repeat Item&apos;s Type, <b>start</b> = Repeat Item&apos;s Start Date (format ISO 8601), <b>durationS</b> = Repeat Item&apos;s Duration in seconds, <b>distance</b> = Repeat Item&apos;s Distance, <b>distanceUnit</b> = mi or km, <b>calories</b> = Repeat Item&apos;s Active Energy.</li>
+                  <li>Still inside the repeat, add <b>Get Contents of URL</b>: paste the <b>Address</b> from step 2, Method <b>POST</b>, add a header <b>Authorization</b> = <b>Bearer</b>, a space, then your <b>Key</b>. Request Body <b>File</b> = the Dictionary.</li>
+                  <li>If Shortcuts doesn&apos;t offer Workouts in Find Health Samples, use Health Auto Export instead.</li>
+                </ol>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
