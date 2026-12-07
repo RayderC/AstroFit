@@ -1,4 +1,5 @@
-// Workouts sent in from a phone: the free iPhone Shortcut, or the Health Auto Export app (which includes the route).
+// Workouts sent in from a phone by the Health Auto Export app (which includes the route). iPhone Shortcuts can't
+// read workouts from Health, so that route was dropped, but a single workout object is still accepted.
 // The phone proves who it is with a personal key made in Settings; only a hash of it is stored.
 import crypto from "crypto";
 import { db, nowIso } from "./db";
@@ -65,7 +66,7 @@ function toIncoming(w: any): { key: string; a: Incoming } | null {
   let elapsed = num(w.durationS ?? w.duration_s);
   if (!Number.isFinite(elapsed)) {
     const d = qtyOf(w.duration);
-    // Health Auto Export sends seconds; a Shortcut might send minutes if told to.
+    // Health Auto Export sends seconds; other senders may send minutes.
     elapsed = Number.isFinite(d) ? (unitsOf(w.duration, "s").startsWith("min") ? d * 60 : d) : NaN;
   }
   if (!Number.isFinite(elapsed) && Number.isFinite(end)) elapsed = (end - start) / 1000;

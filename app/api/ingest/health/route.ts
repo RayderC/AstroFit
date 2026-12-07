@@ -3,7 +3,7 @@ import { ingestHealth, userForKey } from "@/lib/healthImport";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { clientIp } from "@/lib/api";
 
-// A phone sends workouts here (iPhone Shortcut or Health Auto Export). There's no browser session,
+// A phone sends workouts here (Health Auto Export). There's no browser session,
 // so it proves who it is with the personal key from Settings: "Authorization: Bearer af_…", or ?key=.
 const MAX = 30 * 1024 * 1024;
 

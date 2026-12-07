@@ -112,7 +112,7 @@ export default function RunsImportPage() {
   const [status, setStatus] = useState("");
   const [p, setP] = useState<Progress | null>(null);
   const [busy, setBusy] = useState(false);
-  const [guide, setGuide] = useState<"" | "strava" | "shortcut" | "hae">("");
+  const [guide, setGuide] = useState<"" | "strava" | "hae">("");
   const { data: key, setData: setKey } = useApi<KeyStatus>("/api/import/key");
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const endpoint = `${origin}/api/ingest/health`;
@@ -246,8 +246,8 @@ export default function RunsImportPage() {
         <div className="setup-step">
           <div className="setup-num">3</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="settings-label">Paste the address and key into an app on your iPhone</div>
-            <div className="settings-hint">Pick one. Tap it for the steps.</div>
+            <div className="settings-label">Paste the address and key into Health Auto Export on your iPhone</div>
+            <div className="settings-hint">Tap below for the steps. Sending automatically needs the app&apos;s paid upgrade. Rather not pay? Use <b>From a file</b> above instead.</div>
             <div className="form-stack" style={{ marginTop: 8 }}>
               <Toggle id="hae">Health Auto Export app (easiest, includes the map)</Toggle>
               {guide === "hae" && (
@@ -258,16 +258,6 @@ export default function RunsImportPage() {
                   <li>Under <b>Headers</b>, add one: name <b>Authorization</b>, value <b>Bearer</b>, a space, then paste your <b>Key</b>. For example: <code>Bearer abc123…</code></li>
                   <li>Data type: <b>Workouts</b>. Turn on <b>Include route data</b>. Format: <b>JSON</b>. Period: <b>Since last sync</b>.</li>
                   <li>Turn the automation on, and tap <b>Manual export</b> once to send what&apos;s already there. Come back here: step 2 should say when the last run was received.</li>
-                </ol>
-              )}
-              <Toggle id="shortcut">Free iPhone Shortcut (time, distance and calories, no map)</Toggle>
-              {guide === "shortcut" && (
-                <ol className="guide-steps">
-                  <li>Open <b>Shortcuts → Automation → New Automation → Time of Day</b> (say 10 PM, daily), set to <b>Run Immediately</b>.</li>
-                  <li>Add <b>Find Health Samples</b>: Type <b>Workouts</b>, Start Date <b>is in the last 1 day</b>.</li>
-                  <li>Add <b>Repeat with Each</b>, and inside it a <b>Dictionary</b> with: <b>type</b> = Repeat Item&apos;s Type, <b>start</b> = Repeat Item&apos;s Start Date (format ISO 8601), <b>durationS</b> = Repeat Item&apos;s Duration in seconds, <b>distance</b> = Repeat Item&apos;s Distance, <b>distanceUnit</b> = mi or km, <b>calories</b> = Repeat Item&apos;s Active Energy.</li>
-                  <li>Still inside the repeat, add <b>Get Contents of URL</b>: paste the <b>Address</b> from step 2, Method <b>POST</b>, add a header <b>Authorization</b> = <b>Bearer</b>, a space, then your <b>Key</b>. Request Body <b>File</b> = the Dictionary.</li>
-                  <li>If Shortcuts doesn&apos;t offer Workouts in Find Health Samples, use Health Auto Export instead.</li>
                 </ol>
               )}
             </div>
