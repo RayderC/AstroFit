@@ -3,15 +3,15 @@ import { db } from "../db";
 import { bad, HttpError, notFound } from "../api";
 
 export type AdminUser = {
-  id: number; username: string; isAdmin: boolean; disabled: boolean; createdAt: string; sessions: number; lastWorkout: string | null;
+  id: number; username: string; isAdmin: boolean; disabled: boolean; createdAt: string; amethyst: boolean; noPassword: boolean; sessions: number; lastWorkout: string | null;
 };
 
 export function listUsers(): AdminUser[] {
-  const rows = db.prepare(`SELECT u.id, u.username, u.is_admin, u.disabled, u.created_at,
+  const rows = db.prepare(`SELECT u.id, u.username, u.is_admin, u.disabled, u.created_at, u.amethyst_id IS NOT NULL amethyst, u.password LIKE '!sso-%' nopw,
       (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.ended_at IS NOT NULL) n,
       (SELECT MAX(started_at) FROM sessions s WHERE s.user_id = u.id AND s.ended_at IS NOT NULL) last
-    FROM users u ORDER BY u.id`).all() as { id: number; username: string; is_admin: number; disabled: number; created_at: string; n: number; last: string | null }[];
-  return rows.map(r => ({ id: r.id, username: r.username, isAdmin: !!r.is_admin, disabled: !!r.disabled, createdAt: r.created_at, sessions: r.n, lastWorkout: r.last }));
+    FROM users u ORDER BY u.id`).all() as { id: number; username: string; is_admin: number; disabled: number; created_at: string; amethyst: number; nopw: number; n: number; last: string | null }[];
+  return rows.map(r => ({ id: r.id, username: r.username, isAdmin: !!r.is_admin, disabled: !!r.disabled, createdAt: r.created_at, amethyst: !!r.amethyst, noPassword: !!r.nopw, sessions: r.n, lastWorkout: r.last }));
 }
 
 function checkPassword(p: unknown): string {

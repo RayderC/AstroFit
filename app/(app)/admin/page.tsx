@@ -11,7 +11,7 @@ import Modal from "@/app/components/Modal";
 import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, useApi } from "@/lib/client";
 
-type U = { id: number; username: string; isAdmin: boolean; disabled: boolean; createdAt: string; sessions: number; lastWorkout: string | null };
+type U = { id: number; username: string; isAdmin: boolean; disabled: boolean; createdAt: string; amethyst: boolean; noPassword: boolean; sessions: number; lastWorkout: string | null };
 
 export default function AdminPage() {
   const { me } = useMe();
@@ -51,6 +51,8 @@ export default function AdminPage() {
                   <span className="flex gap-2">
                     {u.isAdmin && <span className="badge badge-purple">Admin</span>}
                     {u.disabled && <span className="badge badge-red">Disabled</span>}
+                    {u.amethyst && <span className="badge badge-cyan" title="Linked to an Amethyst account: signing in through Amethyst opens this account">Amethyst</span>}
+                    {u.noPassword && <span className="badge badge-dim" title="Made by Amethyst with no password: they can only sign in through Amethyst until an admin sets one here">No password</span>}
                   </span>
                 </div>
                 <div className="row-stats">
