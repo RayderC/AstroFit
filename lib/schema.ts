@@ -308,3 +308,10 @@ CREATE TABLE IF NOT EXISTS import_keys (
   last_used  TEXT
 );
 `;
+
+/** Sign in with Amethyst: which Amethyst user an account belongs to, and when its role last changed (ms). */
+export const SCHEMA_V8 = `
+ALTER TABLE users ADD COLUMN amethyst_id TEXT;
+ALTER TABLE users ADD COLUMN role_at INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX users_amethyst_id ON users(amethyst_id) WHERE amethyst_id IS NOT NULL;
+`;
