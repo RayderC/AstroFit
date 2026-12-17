@@ -44,6 +44,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const [summary, setSummary] = useState<{ summary: SessionSummary; records: RecordHit[] } | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
 
   const finished = !!s?.endedAt;
 
@@ -101,7 +102,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   }
 
   async function finish() {
-    if (pending > 0 && !confirm(`${pending} unfinished ${pending === 1 ? "entry" : "entries"} will be removed. Finish anyway?`)) return;
+    setConfirmFinish(false);
     setBusy(true); setErr("");
     rest.stop();
     try {
@@ -146,7 +147,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           </div>
         ) : <span className="badge badge-cyan">Editing</span>}
         {!finished
-          ? <button className="btn-primary btn-sm finish-btn" onClick={finish} disabled={busy}>{busy ? "Saving…" : "Finish"}</button>
+          ? <button className="btn-primary btn-sm finish-btn" onClick={() => setConfirmFinish(true)} disabled={busy}>{busy ? "Saving…" : "Finish"}</button>
           : <button className="btn-secondary btn-sm" onClick={() => router.push("/history")}>Done</button>}
       </div>
       <div className="session-head">
@@ -186,7 +187,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 
       <div className="session-actions">
         {!finished && err && <p className="form-error" style={{ margin: 0 }}>{err}</p>}
-        {!finished && <button className="btn-primary btn-lg" onClick={finish} disabled={busy}><Icon name="check" /> {busy ? "Saving…" : "Finish workout"}</button>}
+        {!finished && <button className="btn-primary btn-lg finish-btn" onClick={() => setConfirmFinish(true)} disabled={busy}><Icon name="check" /> {busy ? "Saving…" : "Finish workout"}</button>}
         <button className="btn-secondary btn-lg" onClick={() => setPicker(true)}><Icon name="plus" /> Add exercises</button>
         <button className="btn-secondary btn-lg" onClick={() => setCardioPick(true)}><Icon name="run" /> Add cardio</button>
         <button className="btn-danger" onClick={discard}>{finished ? "Delete workout" : "Discard workout"}</button>
@@ -203,6 +204,19 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         { label: finished ? "Delete workout" : "Discard workout", danger: true, onClick: discard },
       ]} />}
       {rename && <MetaModal s={s} onClose={() => setRename(false)} onSave={async b => { await patch(b); setRename(false); }} />}
+      {confirmFinish && (
+        <Modal title="Finish workout?" onClose={() => setConfirmFinish(false)} footer={<>
+          <button className="btn-secondary" onClick={() => setConfirmFinish(false)}>Keep going</button>
+          <button className="btn-primary finish-btn" onClick={finish}><Icon name="check" /> Finish</button>
+        </>}>
+          <p style={{ margin: 0 }}>
+            {fmtDuration(elapsedOf(s), { long: true })} · {doneSets} {doneSets === 1 ? "set" : "sets"} done.
+            {pending > 0
+              ? <> <b>{pending} unfinished {pending === 1 ? "entry" : "entries"}</b> will be removed.</>
+              : " Everything is ticked off."}
+          </p>
+        </Modal>
+      )}
       {summary && <SummaryModal data={summary} onClose={() => router.replace("/")} />}
     </div>
   );
