@@ -40,6 +40,10 @@ docker run -d \
 
 Open **http://localhost:7090** and create the admin account.
 
+**Create the admin account before you put it on the internet.** Until one exists, whoever opens the site first becomes the admin.
+
+The Docker image is for 64-bit Intel and AMD machines (`linux/amd64`). On ARM, such as a Raspberry Pi, build it yourself with `docker build -t astrofit .` from a copy of this repo; that hasn't been tested.
+
 GPS tracking, live barcode scanning, notifications and installing the PWA need HTTPS when you aren't on localhost, because browsers restrict them on plain HTTP. Over plain HTTP you can still scan a barcode by taking a photo of it. Food lookups need the server to reach openfoodfacts.org. Put AstroFit behind a reverse proxy and set `SESSION_COOKIE_SECURE=true`.
 
 ## Sign in with Amethyst (optional)
