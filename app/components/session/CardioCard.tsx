@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/app/components/Icon";
 import { Sheet } from "@/app/components/Modal";
+import ScreenshotImport from "@/app/components/ScreenshotImport";
 import { useMe } from "@/app/components/MeContext";
 import GpsTracker, { savedTrack } from "./GpsTracker";
 import RouteSvg from "./RouteSvg";
@@ -40,6 +41,7 @@ export default function CardioCard({ block, finished, onSession, onChange }: {
   const lastSaved = useRef(0);
   const [menu, setMenu] = useState(false);
   const [gps, setGps] = useState(false);
+  const [shot, setShot] = useState(false);
   const [err, setErr] = useState("");
   const [unfinished, setUnfinished] = useState(false);
   const speedMode = showsSpeed(block.activity.icon);
@@ -195,13 +197,24 @@ export default function CardioCard({ block, finished, onSession, onChange }: {
       {!finished && block.activity.hasDistance && !c.done && (
         <button className="add-set-btn" onClick={() => setGps(true)}><Icon name="gps" size={14} /> {unfinished ? "Back to GPS tracking" : "Track with GPS"}</button>
       )}
+      {!finished && !c.done && (
+        <button className="add-set-btn" onClick={() => setShot(true)}><Icon name="camera" size={14} /> Fill in from a screenshot</button>
+      )}
 
       {menu && <Sheet title={block.activity.name} onClose={() => setMenu(false)} actions={[
         { label: "Move up", onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "PATCH", body: { move: "up" } })) },
         { label: "Move down", onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "PATCH", body: { move: "down" } })) },
+        { label: "Fill in from a screenshot", onClick: () => setShot(true) },
         { label: "Clear GPS route", hidden: !c.route, onClick: () => save({ route: null }) },
         { label: "Remove", danger: true, onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "DELETE" })) },
       ]} />}
+
+      {shot && <ScreenshotImport hasDistance={block.activity.hasDistance} onClose={() => setShot(false)} onFill={async v => {
+        setShot(false);
+        storeWatch(block.id, null);
+        setWatch(null);
+        await save({ ...v, done: true });
+      }} />}
 
       {gps && <GpsTracker blockId={block.id} title={block.activity.name} icon={block.activity.icon} onCancel={() => { setGps(false); setUnfinished(false); }} onFinish={async r => {
         setGps(false);

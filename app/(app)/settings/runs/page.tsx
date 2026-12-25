@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Unzip, UnzipInflate } from "fflate";
 import Icon from "@/app/components/Icon";
+import ScreenshotImport from "@/app/components/ScreenshotImport";
 import { api, useApi } from "@/lib/client";
 import { detectDelimiter, parseCsv } from "@/lib/strong";
 
@@ -112,6 +113,8 @@ export default function RunsImportPage() {
   const [status, setStatus] = useState("");
   const [p, setP] = useState<Progress | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shot, setShot] = useState(false);
+  const [savedId, setSavedId] = useState<number | null>(null);
   const [guide, setGuide] = useState<"" | "strava" | "hae">("");
   const { data: key, setData: setKey } = useApi<KeyStatus>("/api/import/key");
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -171,10 +174,19 @@ export default function RunsImportPage() {
       </div></div>
 
       <div className="card section">
+        <div className="card-title" style={{ marginBottom: 6 }}>From a screenshot</div>
+        <div className="settings-row">
+          <div><div className="settings-label">Strava screenshot</div><div className="settings-hint">Paste or pick a screenshot of one run. You check the numbers before it saves. There&apos;s no map or splits this way: use a file for those.</div></div>
+          <button className="btn-primary btn-sm" style={{ flexShrink: 0 }} onClick={() => { setSavedId(null); setShot(true); }}><Icon name="camera" size={14} /> Add</button>
+        </div>
+        {savedId != null && <p className="settings-hint" role="status">Saved. <Link href={`/session/${savedId}`} className="text-cyan">See the run</Link></p>}
+      </div>
+
+      <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>From a file</div>
         <div className="settings-row">
           <div><div className="settings-label">Strava archive or activity files</div><div className="settings-hint">Free. A Strava archive (.zip), or GPX, TCX or FIT files. Runs already here are skipped, so you can import your whole archive again once a month and only the new runs come in.</div></div>
-          <button className="btn-primary btn-sm" disabled={busy} onClick={() => input.current?.click()}><Icon name="upload" size={14} /> Choose</button>
+          <button className="btn-primary btn-sm" style={{ flexShrink: 0 }} disabled={busy} onClick={() => input.current?.click()}><Icon name="upload" size={14} /> Choose</button>
           <input ref={input} type="file" multiple hidden accept=".zip,.gpx,.tcx,.fit,.gz" onChange={e => e.target.files?.length && importFiles(e.target.files)} />
         </div>
         {status && <p className="settings-hint" role="status">{status}</p>}
@@ -265,6 +277,7 @@ export default function RunsImportPage() {
           </div>
         </div>
       </div>
+      {shot && <ScreenshotImport onClose={() => setShot(false)} onSaved={id => { setShot(false); setSavedId(id); }} />}
     </div>
   );
 }

@@ -30,7 +30,7 @@ function useStravaSend(sessionId: number, startedAt: string) {
 
 export default function StravaSend({ sessionId, startedAt, source }: { sessionId: number; startedAt: string; source?: string }) {
   const { info, busy, err, send } = useStravaSend(sessionId, startedAt);
-  if (!info?.linked || source === "strava") return null;
+  if (!info?.linked || source === "strava" || source === "screenshot") return null;
   const u = info.upload;
   return (
     <div className="strava-send">

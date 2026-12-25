@@ -8,14 +8,17 @@ const MAX = 50 * 1024 * 1024;
  * One activity from a file or a Strava archive.
  * - The file itself as the body, with ?file=name (and from a Strava archive: &stravaId=&name=&type=).
  * - Or JSON { summary } for an archive entry with no file (a manual entry on Strava).
+ * - Or JSON { summary, screenshot: true } for a run read off a screenshot and checked by the user.
  */
 export const POST = route(async ({ req, user }) => {
   const q = req.nextUrl.searchParams;
   const stravaId = q.get("stravaId")?.replace(/\D/g, "") || null;
   let a: Incoming;
+  let source = stravaId ? "strava" : "file";
   if ((req.headers.get("content-type") ?? "").includes("application/json")) {
     const b = await req.json().catch(() => { throw bad("Invalid JSON"); });
     const s = b?.summary ?? {};
+    if (b?.screenshot === true) source = "screenshot";
     a = {
       start: String(s.start ?? ""), elapsedS: Number(s.elapsedS) || 0, movingS: Number(s.movingS) || null,
       distanceM: Number(s.distanceM) || null, elevationM: Number(s.elevationM) || null, avgHr: Number(s.avgHr) || null,
@@ -35,5 +38,5 @@ export const POST = route(async ({ req, user }) => {
   const notes = (q.get("notes") ?? "").slice(0, 2000);
   if (notes) a.notes = notes;
   const key = stravaId ?? `${a.start}|${crypto.createHash("sha1").update(a.kind).digest("hex").slice(0, 8)}`;
-  return saveIncoming(user.id, stravaId ? "strava" : "file", key, a);
+  return saveIncoming(user.id, source, key, a);
 }, { raw: true });

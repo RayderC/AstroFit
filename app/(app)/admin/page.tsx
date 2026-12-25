@@ -75,7 +75,7 @@ export default function AdminPage() {
       <div className="section">
         <div className="section-header"><h2 className="section-title">Optional services</h2></div>
         <GeminiSetup />
-        <p className="settings-hint">On Google&apos;s free tier, what&apos;s sent to Gemini may be used to improve Google&apos;s products. Coach notes send training and body stats and the plan, never names or usernames.</p>
+        <p className="settings-hint">On Google&apos;s free tier, what&apos;s sent to Gemini may be used to improve Google&apos;s products. Coach notes send training and body stats and the plan, never names or usernames. Reading a screenshot sends the whole picture, including any name or map in it.</p>
         <StravaSetup />
       </div>
       <SsoSetup appName="AstroFit" />

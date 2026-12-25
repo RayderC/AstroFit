@@ -313,7 +313,7 @@ export async function pushSession(user: UserRow, sessionId: number, startLocal: 
   if (!link.scope?.includes("activity:write")) throw bad("Strava didn't give permission to add activities. Disconnect and connect again, leaving every box ticked.");
   const row = ownSession(user.id, sessionId);
   if (!row.ended_at) throw bad("Finish the workout first.");
-  if (row.source === "strava") throw bad("This one came from Strava, so it's already there.");
+  if (row.source === "strava" || row.source === "screenshot") throw bad("This one came from Strava, so it's already there.");
   const prev = uploadStatus(user.id, sessionId);
   if (prev?.status === "done") throw bad("Already sent to Strava.");
   if (prev?.status === "pending") return pollUpload(user.id, sessionId);

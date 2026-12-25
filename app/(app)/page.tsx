@@ -8,6 +8,7 @@ import Modal from "@/app/components/Modal";
 import MuscleHeatmap from "@/app/components/MuscleHeatmap";
 import BalanceCard from "@/app/components/BalanceCard";
 import SessionRow from "@/app/components/SessionRow";
+import ScreenshotImport from "@/app/components/ScreenshotImport";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
@@ -42,6 +43,7 @@ export default function TodayPage() {
   const url = useMemo(() => `/api/today?weekStart=${encodeURIComponent(weekStartIso())}&weekday=${weekday}`, [weekday]);
   const { data, reload } = useApi<Today>(url);
   const [cardio, setCardio] = useState<number | null | "pick">(null);
+  const [shot, setShot] = useState(false);
   const [err, setErr] = useState("");
 
   async function start(body: object) {
@@ -98,6 +100,10 @@ export default function TodayPage() {
         <button className="start-card" onClick={() => setCardio("pick")}>
           <span className="start-card-title"><Icon name="run" /> Log cardio</span>
           <span className="start-card-sub">Quick entry for a run, ride, row…</span>
+        </button>
+        <button className="start-card" onClick={() => setShot(true)}>
+          <span className="start-card-title"><Icon name="camera" /> Run from a screenshot</span>
+          <span className="start-card-sub">Paste one from Strava</span>
         </button>
         <Link className="start-card" href="/builder">
           <span className="start-card-title"><Icon name="builder" /> Build me a workout</span>
@@ -161,6 +167,7 @@ export default function TodayPage() {
         <BalanceCard data={data.balance} />
       </div>
 
+      {shot && <ScreenshotImport onClose={() => setShot(false)} onSaved={() => { setShot(false); reload(); }} />}
       {cardio === "pick" && <ActivityPicker onClose={() => setCardio(null)} onPick={id => setCardio(id)} />}
       {typeof cardio === "number" && <QuickCardio activityTypeId={cardio} onClose={() => setCardio(null)} onSaved={() => { setCardio(null); reload(); }} />}
     </div>

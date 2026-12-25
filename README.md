@@ -12,6 +12,7 @@ Self-hosted workout tracker where lifting and cardio are equal parts of the app.
 
 - **Lift logging**: a Previous column, warm-up/drop/failure set tags, a per-exercise rest timer with a phone notification when rest ends, supersets and sticky exercise notes. Swipe a set left to delete it.
 - **Cardio logging**: time, distance, heart rate, elevation and calories, or live GPS tracking with current pace, splits, spoken updates each mile or km, auto-pause and a route map. A track survives the page reloading, and rides show speed instead of pace.
+- **Runs from a screenshot**: paste or pick a Strava screenshot, check the numbers it read, and save. Uses Google Gemini's free tier.
 - **Exercise detail**: History, Charts and Records tabs for every exercise, from a library of about 120 plus your own.
 - **Progression coach**: set a rep range. When every working set reaches the top, your next session suggests more weight and pre-fills it (+5 lb upper / +10 lb lower, or +2.5 / +5 kg, adjustable per exercise). When a lift goes three sessions without a new best, it says so and offers a lighter week about 10% down, with one tap to fill it in.
 - **Builder**: generate one workout from focus, time, equipment and goal, or a full weekly program. Pick the split (full body, push/pull/legs, upper/lower, body part and more) and your training days, see weekly sets per muscle, and rebuild any single day. Edit anything before you use it.
@@ -71,16 +72,16 @@ volumes:
   astrofit_data:
 ```
 
-## AI coach notes (optional)
+## AI coach notes and screenshots (optional)
 
-With **Base it on me** ticked, a built program can get a few written tips from Google Gemini. Its API has a free tier:
+Google Gemini can read a run off a Strava screenshot, and write a few tips for a program built with **Base it on me**. Its API has a free tier:
 
 1. Get a key at [Google AI Studio](https://aistudio.google.com/apikey). No card is needed.
 2. Paste it under **Admin → Optional services** and tap Save, then Test. That page has a step-by-step guide.
 
 You can set it as `GEMINI_API_KEY` on the container instead.
 
-Notes are only fetched when you tap **Get coach notes**, which keeps you well inside the free daily limit. Your training stats, body stats and the plan are sent to Google to write them. Everything else in the builder works without a key.
+Notes are only fetched when you tap **Get coach notes**, which keeps you well inside the free daily limit. Your training stats, body stats and the plan are sent to Google to write them. Reading a screenshot sends that picture to Google, including any name or map in it. AstroFit doesn't keep the picture. On the free tier, Google may use what it's sent to improve its products. Everything else works without a key.
 
 ## Environment variables
 
@@ -90,8 +91,8 @@ Notes are only fetched when you tap **Get coach notes**, which keeps you well in
 | `SESSION_SECRET` | generated | Cookie encryption secret, at least 32 characters. If unset, one is generated and saved to `/config/.session_secret` |
 | `SESSION_COOKIE_SECURE` | `false` | Set to `true` when serving over HTTPS |
 | `PORT` | `7090` | Listening port |
-| `GEMINI_API_KEY` | unset | Optional. A free Google AI Studio key for coach notes. Usually set on the Admin page instead |
-| `GEMINI_MODEL` | `gemini-flash-lite-latest` | Optional. The Gemini model for coach notes |
+| `GEMINI_API_KEY` | unset | Optional. A free Google AI Studio key for coach notes and reading screenshots. Usually set on the Admin page instead |
+| `GEMINI_MODEL` | `gemini-flash-lite-latest` | Optional. The Gemini model for coach notes and screenshots |
 | `V1_WEIGHT_UNIT` | `lb` | v1 upgrade only: the unit your v1 weights are in (`lb` or `kg`) |
 | `V1_DISTANCE_UNIT` | `mi` | v1 upgrade only: the unit your v1 distances are in (`mi` or `km`) |
 

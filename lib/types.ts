@@ -252,3 +252,20 @@ export type BalanceCheck = {
   parts: { id: string; label: string; weekly: number; muscles: { id: string; label: string; weekly: number }[] }[];
   recs: BalanceRec[];
 };
+
+/** What was read off a screenshot, for the user to check. Null means the picture didn't show it. */
+export type ScreenshotRun = {
+  name: string;
+  activity: string;
+  /** YYYY-MM-DD and HH:MM, in the user's own zone. */
+  date: string | null;
+  time: string | null;
+  distanceM: number | null;
+  movingS: number | null;
+  elapsedS: number | null;
+  elevationM: number | null;
+  avgHr: number | null;
+  calories: number | null;
+  /** The distance, time and pace don't agree, so one was probably misread. */
+  mismatch: boolean;
+};
