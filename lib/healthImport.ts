@@ -60,6 +60,7 @@ function when(v: unknown): number {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toIncoming(w: any): { key: string; a: Incoming } | null {
+  if (!w || typeof w !== "object") return null; // one blank entry must not lose the rest
   const start = when(w.start ?? w.startDate ?? w.start_date);
   const end = when(w.end ?? w.endDate ?? w.end_date);
   const kind = String(w.name ?? w.type ?? w.workoutType ?? w.activity ?? "Run");

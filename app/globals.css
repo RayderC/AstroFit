@@ -61,7 +61,7 @@ body::before {
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 90%);
   -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 90%);
-  animation: gridDrift 60s linear infinite;
+  animation: gridDrift 60s steps(56) infinite;
 }
 
 body::after {
@@ -161,7 +161,7 @@ body > * { position: relative; z-index: 2; }
 
 .circuit-node {
   opacity: 0;
-  animation: nodeGlow 3s ease-in-out infinite;
+  animation: nodeGlow 3s steps(6) infinite;
 }
 .circuit-node.purple { fill: var(--primary-light); }
 .circuit-node.cyan   { fill: var(--accent-cyan); }
@@ -172,7 +172,7 @@ body > * { position: relative; z-index: 2; }
   height: 1px;
   background: linear-gradient(90deg, transparent 0%, var(--accent-cyan) 30%, var(--accent-cyan) 70%, transparent 100%);
   opacity: 0;
-  animation: loginScan 8s ease-in-out infinite 2s;
+  animation: loginScan 8s steps(200) infinite 2s;
 }
 
 @keyframes traceDraw { to { stroke-dashoffset: 0; } }
@@ -180,11 +180,12 @@ body > * { position: relative; z-index: 2; }
   0%, 100% { opacity: 0; }
   40%, 60%  { opacity: 0.9; }
 }
+/* Moves with transform: animating "top" redraws the page every frame. */
 @keyframes loginScan {
-  0%   { top: 0%;   opacity: 0; }
+  0%   { transform: translateY(0);     opacity: 0; }
   5%   { opacity: 0.5; }
   95%  { opacity: 0.3; }
-  100% { top: 100%; opacity: 0; }
+  100% { transform: translateY(100vh); opacity: 0; }
 }
 
 .auth-card {
@@ -240,7 +241,7 @@ body > * { position: relative; z-index: 2; }
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-family: var(--font-mono);
-  animation: neonFlicker 6s ease-in-out infinite;
+  animation: neonFlicker 6s steps(6) infinite;
 }
 
 .auth-title {
@@ -452,7 +453,7 @@ body > * { position: relative; z-index: 2; }
   background-clip: text;
   letter-spacing: -0.5px;
   font-family: var(--font-mono);
-  animation: gradientShift 8s ease infinite, neonFlicker 6s ease-in-out infinite;
+  animation: gradientShift 8s steps(40) infinite, neonFlicker 6s steps(6) infinite;
 }
 
 .sidebar-nav {
@@ -1761,3 +1762,11 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; font-family: i
 .btn-strava:disabled { opacity: 0.6; cursor: default; }
 .strava-send { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .strava-send a { color: #fc6a2a; }
+
+/* Decoration that loops forever moves in small steps (see steps() above), so the page isn't redrawn 60 times a
+   second for changes nobody can see. With Reduce Motion on, it holds still. */
+@media (prefers-reduced-motion: reduce) {
+  body::before, .auth-logo, .login-scanline, .circuit-trace, .circuit-node { animation: none; }
+  .circuit-trace { stroke-dashoffset: 0; }
+  .circuit-node { opacity: 0.6; }
+}

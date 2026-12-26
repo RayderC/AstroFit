@@ -1,4 +1,4 @@
-import { SessionOptions } from "iron-session";
+import type { SessionOptions } from "iron-session";
 
 /** `v` is the user's token_version at sign-in. Changing a password bumps it, which ends other sessions. */
 export type SessionUser = { id: number; username: string; v?: number };

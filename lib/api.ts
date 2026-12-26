@@ -18,7 +18,8 @@ export type UserRow = {
 };
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 export const bad = (msg: string) => new HttpError(400, msg);
