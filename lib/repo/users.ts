@@ -25,7 +25,7 @@ export function setPassword(id: number, password: unknown) {
   db.prepare("UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?").run(bcrypt.hashSync(checkPassword(password), 12), id);
 }
 
-function checkUsername(username: unknown, exceptId?: number): string {
+export function checkUsername(username: unknown, exceptId?: number): string {
   const name = String(username ?? "").trim().toLowerCase();
   if (name.length < 2 || name.length > 40 || !/^[a-z0-9_.-]+$/.test(name)) throw bad("Username must be 2-40 letters, numbers, dots, dashes or underscores");
   const taken = db.prepare("SELECT id FROM users WHERE username = ?").get(name) as { id: number } | undefined;
