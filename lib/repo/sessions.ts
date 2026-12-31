@@ -2,6 +2,7 @@ import { bestEfforts, EFFORTS, type RoutePoint } from "../geo";
 import { db, nowIso } from "../db";
 import { bad, notFound, type UserRow } from "../api";
 import { suggest } from "../progression";
+import { localStamp, safeTz } from "../tz";
 import { e1rm } from "../units";
 import { getActivity, getExerciseRow, getPrefs, setPrefs, toExerciseDTO, type ExerciseRow } from "./exercises";
 import { exerciseDisplayName } from "../exerciseSeed";
@@ -171,18 +172,20 @@ export function listSessions(userId: number, opts: { from?: string; to?: string;
 
 // ── Writes ───────────────────────────────────────────────────────────────────
 
-function defaultName(d = new Date()) {
-  const h = d.getHours();
+/** Named by the clock where you are. The server's own clock is usually UTC. */
+function defaultName(startedAt: string, tz?: string | null) {
+  const h = Number(localStamp(startedAt, safeTz(tz)).slice(11, 13));
   return h < 11 ? "Morning Workout" : h < 16 ? "Afternoon Workout" : "Evening Workout";
 }
 
-export function createSession(user: UserRow, opts: { name?: string; routineId?: number | null; startedAt?: string; endedAt?: string } = {}) {
+export function createSession(user: UserRow, opts: { name?: string; routineId?: number | null; startedAt?: string; endedAt?: string; tz?: string | null } = {}) {
+  const startedAt = opts.startedAt ?? nowIso();
   if (!opts.endedAt) {
     const act = activeSession(user.id);
     if (act) throw bad("You already have a workout in progress");
   }
   const info = db.prepare("INSERT INTO sessions (user_id, routine_id, name, started_at, ended_at) VALUES (?, ?, ?, ?, ?)")
-    .run(user.id, opts.routineId ?? null, (opts.name?.trim() || defaultName()).slice(0, 100), opts.startedAt ?? nowIso(), opts.endedAt ?? null);
+    .run(user.id, opts.routineId ?? null, (opts.name?.trim() || defaultName(startedAt, opts.tz)).slice(0, 100), startedAt, opts.endedAt ?? null);
   return Number(info.lastInsertRowid);
 }
 
@@ -272,10 +275,10 @@ export function startFromRoutine(user: UserRow, routineId: number) {
 }
 
 /** Start a session straight from a generated plan, without saving a routine. */
-export function startFromBlocks(user: UserRow, name: string, blocks: RoutineBlockDTO[]) {
+export function startFromBlocks(user: UserRow, name: string, blocks: RoutineBlockDTO[], tz?: string | null) {
   if (!Array.isArray(blocks) || !blocks.length || blocks.length > 60) throw bad("Nothing to start");
   return db.transaction(() => {
-    const sid = createSession(user, { name });
+    const sid = createSession(user, { name, tz });
     for (const b of blocks) {
       if (b.kind === "lift" && b.exerciseId) {
         addLiftBlock(user, sid, Number(b.exerciseId), {

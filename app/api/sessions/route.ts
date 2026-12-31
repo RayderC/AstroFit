@@ -13,16 +13,17 @@ export const GET = route(({ req, user }) => {
 });
 
 // POST { routineId? , blocks?, name?, past?: {startedAt, endedAt}, cardio?: {activityTypeId, durationS, distanceM} }
-export const POST = route(({ user, body }) => {
+export const POST = route(({ req, user, body }) => {
   const b = body ?? {};
+  const tz = req.headers.get("x-time-zone"); // sent by api() in lib/client.ts
   if (b.routineId) return { id: startFromRoutine(user, int(b.routineId, "routine")) };
   // generated workout from the builder: start it without saving a routine
-  if (b.blocks) return { id: startFromBlocks(user, String(b.name ?? ""), b.blocks) };
+  if (b.blocks) return { id: startFromBlocks(user, String(b.name ?? ""), b.blocks, tz) };
   if (b.past) {
     // logging a workout after the fact
     const { startedAt, endedAt } = b.past;
     if (isNaN(Date.parse(startedAt)) || isNaN(Date.parse(endedAt)) || Date.parse(endedAt) < Date.parse(startedAt)) throw bad("Invalid times");
-    return { id: createSession(user, { name: b.name, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(endedAt).toISOString() }) };
+    return { id: createSession(user, { name: b.name, tz, startedAt: new Date(startedAt).toISOString(), endedAt: new Date(endedAt).toISOString() }) };
   }
   if (b.cardio) {
     // quick cardio log: one finished cardio block
@@ -31,11 +32,11 @@ export const POST = route(({ user, body }) => {
     if (!(dur > 0)) throw bad("Duration required");
     const start = startedAt && !isNaN(Date.parse(startedAt)) ? new Date(startedAt) : new Date(Date.now() - dur * 1000);
     return db.transaction(() => {
-      const id = createSession(user, { name: b.name, startedAt: start.toISOString(), endedAt: new Date(start.getTime() + dur * 1000).toISOString() });
+      const id = createSession(user, { name: b.name, tz, startedAt: start.toISOString(), endedAt: new Date(start.getTime() + dur * 1000).toISOString() });
       const blockId = addCardioBlock(user, id, int(activityTypeId, "activity"), { durationS: dur, distanceM: distanceM ?? null });
       db.prepare("UPDATE cardio SET done = 1 WHERE block_id = ?").run(blockId);
       return { id, session: getSession(user, id) };
     })();
   }
-  return { id: createSession(user, { name: b.name }) };
+  return { id: createSession(user, { name: b.name, tz }) };
 });

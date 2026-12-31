@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { db, nowIso } from "../db";
 import { bad } from "../api";
 import { EQUIPMENT } from "../exerciseSeed";
+import { musclesFor } from "../muscleGuess";
 import { parseStrong, StrongFormatError, type StrongFile } from "../strong";
 import { M_PER_MI, toKg, toM, type DistanceUnit, type WeightUnit } from "../units";
 import type { ActivityDTO, ExerciseDTO } from "../types";
@@ -158,7 +159,9 @@ export function commitStrong(userId: number, b: { csv: unknown; tz: string; weig
         const found = db.prepare("SELECT id, log_type FROM exercises WHERE name = ? COLLATE NOCASE AND equipment = ? AND created_by = ?").get(base, eq, userId) as { id: number; log_type: string } | undefined;
         let id = found?.id;
         if (!id) {
-          id = Number(db.prepare("INSERT INTO exercises (name, equipment, log_type, is_builtin, created_by) VALUES (?, ?, ?, 0, ?)").run(base, eq, logType, userId).lastInsertRowid);
+          const known = musclesFor(base);
+          id = Number(db.prepare("INSERT INTO exercises (name, equipment, primary_muscles, secondary_muscles, log_type, is_builtin, created_by) VALUES (?, ?, ?, ?, ?, 0, ?)")
+            .run(base, eq, JSON.stringify(known?.primary ?? []), JSON.stringify(known?.secondary ?? []), logType, userId).lastInsertRowid);
           createdExercises++;
         }
         dest.set(m.name, { kind: "lift", id, timed: (found?.log_type ?? logType) === "time" });

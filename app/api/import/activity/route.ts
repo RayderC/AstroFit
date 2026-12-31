@@ -38,5 +38,5 @@ export const POST = route(async ({ req, user }) => {
   const notes = (q.get("notes") ?? "").slice(0, 2000);
   if (notes) a.notes = notes;
   const key = stravaId ?? `${a.start}|${crypto.createHash("sha1").update(a.kind).digest("hex").slice(0, 8)}`;
-  return saveIncoming(user.id, source, key, a);
+  return saveIncoming(user.id, source, key, a, req.headers.get("x-time-zone"));
 }, { raw: true });

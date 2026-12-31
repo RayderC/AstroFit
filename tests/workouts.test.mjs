@@ -159,3 +159,14 @@ test("a routine turns into a workout in the same order", () => {
   const s = w.getSession(u, w.startFromRoutine(u, rid));
   assert.deepEqual([s.name, s.blocks[0].sets.length, s.blocks[0].sets[0].weightKg, s.blocks[1].cardio.durationS], ["Legs", 4, 80, 600]);
 });
+
+test("an unnamed workout is named by the user's clock, not the server's", () => {
+  const u = someone();
+  const named = (startedAt, tz) => w.getSession(u, w.createSession(u, { startedAt, endedAt: startedAt, tz })).name;
+  const at = "2026-12-31T00:21:00.000Z"; // 7:21 PM in Toronto
+  assert.equal(named(at, "America/Toronto"), "Evening Workout");
+  assert.equal(named("2026-12-28T19:07:00.000Z", "America/Toronto"), "Afternoon Workout");
+  assert.equal(named("2026-12-28T14:00:00.000Z", "America/Toronto"), "Morning Workout");
+  assert.equal(named(at, "Not/AZone"), "Morning Workout");
+  assert.equal(named(at), "Morning Workout");
+});

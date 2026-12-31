@@ -99,8 +99,8 @@ async function send(job: Job): Promise<{ imported: boolean; reason?: string }> {
   const qs = new URLSearchParams({ ...job.params, ...(job.file ? { file: job.file.name } : {}) });
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`/api/import/activity?${qs}`, job.file
-      ? { method: "POST", headers: { "content-type": "application/octet-stream" }, body: job.file.data as BodyInit }
-      : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary: job.summary }) });
+      ? { method: "POST", headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", "content-type": "application/octet-stream" }, body: job.file.data as BodyInit }
+      : { method: "POST", headers: { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", "content-type": "application/json" }, body: JSON.stringify({ summary: job.summary }) });
     if (res.status === 429 && attempt < 5) { await new Promise(r => setTimeout(r, 5000)); continue; }
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.message || `Error ${res.status}`);

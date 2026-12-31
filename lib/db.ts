@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, seedLibrary } from "./schema";
 import { isV1Database, migrateFromV1 } from "./migrateV1";
+import { musclesFor } from "./muscleGuess";
 
 export const DB_PATH = process.env.DATABASE_PATH || path.join(process.cwd(), "astrofit.db");
 
@@ -41,6 +42,15 @@ const MIGRATIONS: ((db: Database.Database) => void)[] = [
   db => { db.exec(SCHEMA_V7); },
   // 8: Sign in with Amethyst links and role times
   db => { db.exec(SCHEMA_V8); },
+  // 9: muscles for custom exercises that have none, where the name is a known one
+  db => {
+    const set = db.prepare("UPDATE exercises SET primary_muscles = ?, secondary_muscles = ? WHERE id = ?");
+    const blank = db.prepare("SELECT id, name FROM exercises WHERE is_builtin = 0 AND primary_muscles = '[]' AND secondary_muscles = '[]'").all() as { id: number; name: string }[];
+    for (const e of blank) {
+      const m = musclesFor(e.name);
+      if (m) set.run(JSON.stringify(m.primary), JSON.stringify(m.secondary), e.id);
+    }
+  },
 ];
 
 /** The schema version this build knows. A backup from a newer build can't be restored into it. */

@@ -7,9 +7,12 @@ export class ApiError extends Error {
 }
 
 export async function api<T = any>(url: string, opts: { method?: string; body?: unknown; raw?: string } = {}): Promise<T> {
+  const headers: Record<string, string> = { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "" };
+  if (opts.raw !== undefined) headers["Content-Type"] = "text/plain";
+  else if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(url, {
     method: opts.method ?? (opts.body !== undefined || opts.raw !== undefined ? "POST" : "GET"),
-    headers: opts.raw !== undefined ? { "Content-Type": "text/plain" } : opts.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers,
     body: opts.raw ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
   if (res.status === 401 && typeof window !== "undefined") {

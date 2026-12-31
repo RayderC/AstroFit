@@ -37,7 +37,7 @@ This is the rule most likely to cause data bugs:
 
 - **Stored**: always kg, meters and seconds, including tape measurements. Timestamps are ISO-8601 UTC with a `Z`.
 - **Displayed**: convert only at display and input time with `lib/units.ts`. Units are per-user settings (`users.weight_unit`, `users.distance_unit`). Tape measurements show in inches or cm based on the distance unit.
-- **Days and weeks**: "which day or week" depends on the viewer's zone, so pages pass an IANA `tz` and the server uses `lib/tz.ts`. `body_entries.date` is a bare `YYYY-MM-DD`; format it with `fmtDate` from `lib/client.ts`, which avoids showing the previous day west of UTC.
+- **Days and weeks**: "which day or week" depends on the viewer's zone, so pages pass an IANA `tz` and the server uses `lib/tz.ts`. `api()` also sends it as `X-Time-Zone` on every request, which names new workouts. `body_entries.date` is a bare `YYYY-MM-DD`; format it with `fmtDate` from `lib/client.ts`, which avoids showing the previous day west of UTC.
 
 ## Key modules
 
@@ -50,6 +50,7 @@ This is the rule most likely to cause data bugs:
 - `lib/geo.ts`: GPS math (distance, splits, best efforts inside a track), used by the tracker and by the server for Progress and records. `GpsTracker` saves the track to localStorage every few seconds, so a reload mid-run picks it back up.
 - `lib/repo/food.ts`, `lib/openFoodFacts.ts`: food diary. Foods are stored per serving (kcal and grams of macros), with `serving_g` when the serving's weight is known. Entries copy the numbers, so editing or deleting a food never changes past days. Barcodes and online search go through the server to Open Food Facts (fixed host, identifying User-Agent, rate-limited per user); a scanned product is saved to the user's foods. The scanner uses the browser's `BarcodeDetector` when there is one and ZXing otherwise. Live camera scanning needs HTTPS; taking a photo works without it.
 - `lib/stats.ts`, `lib/progress.ts`: exercise detail/records, muscle sets, Progress page data. Warm-ups don't count toward volume or records.
+- `lib/muscleGuess.ts`: muscles for exercises known only by name (Strong imports, migration 9). Exercises without muscles are skipped by the balance check, heatmap and coach.
 - `lib/strong.ts` is the pure CSV parser; `lib/repo/strongImport.ts` does matching and writes. Dedupe key is `sessions.source = 'strong'` + `source_key` (raw date + workout name). It deliberately excludes `Workout #`, which can renumber between exports.
 - `lib/migrateV1.ts`: runs before the DB opens when a v1 database (has `xp_events`) is found. It builds into a temp file and swaps it in only when complete. v1 stored raw numbers in an unrecorded unit, hence `V1_WEIGHT_UNIT` / `V1_DISTANCE_UNIT`.
 - `lib/export.ts`: Strong-layout CSV and full JSON backup.

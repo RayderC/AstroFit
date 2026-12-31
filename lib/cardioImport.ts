@@ -2,6 +2,7 @@
 // iPhone Health exports, and the Strava API. Everything ends up as a finished session with one cardio block.
 import zlib from "zlib";
 import FitParser from "fit-file-parser";
+import { localStamp, safeTz } from "./tz";
 import { db } from "./db";
 import { haversine, type RoutePoint } from "./geo";
 
@@ -55,8 +56,8 @@ function activityTypeId(userId: number, name: string, hasDistance: boolean): num
     .run(name, hasDistance ? 1 : 0, userId).lastInsertRowid);
 }
 
-function defaultName(start: string, activity: string) {
-  const h = new Date(start).getHours();
+function defaultName(start: string, activity: string, tz?: string | null) {
+  const h = Number(localStamp(start, safeTz(tz)).slice(11, 13));
   const part = h < 11 ? "Morning" : h < 16 ? "Afternoon" : "Evening";
   const noun: Record<string, string> = { Running: "Run", Treadmill: "Treadmill Run", Walking: "Walk", Hiking: "Hike", Cycling: "Ride", "Stationary Bike": "Ride", Swimming: "Swim", Rowing: "Row" };
   return `${part} ${noun[activity] ?? activity}`;
@@ -68,7 +69,7 @@ function defaultName(start: string, activity: string) {
  * Saves one activity. Skips it when the same source already sent it, or when any cardio workout started within
  * two minutes of it: the same run often arrives twice (from Strava and from iPhone Health, say).
  */
-export function saveIncoming(userId: number, source: string, sourceKey: string, a: Incoming): ImportResult {
+export function saveIncoming(userId: number, source: string, sourceKey: string, a: Incoming, tz?: string | null): ImportResult {
   if (isStrength(a.kind)) return { imported: false, reason: "strength" };
   const startMs = Date.parse(a.start);
   if (!Number.isFinite(startMs) || !(a.elapsedS > 0)) return { imported: false, reason: "empty" };
@@ -88,7 +89,7 @@ export function saveIncoming(userId: number, source: string, sourceKey: string, 
     const moving = a.movingS && a.movingS > 0 ? Math.min(a.movingS, a.elapsedS) : a.elapsedS;
     const ended = new Date(startMs + a.elapsedS * 1000).toISOString();
     const sid = Number(db.prepare(`INSERT INTO sessions (user_id, name, started_at, ended_at, paused_s, notes, source, source_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, (a.name?.trim() || defaultName(start, activity)).slice(0, 100), start, ended,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, (a.name?.trim() || defaultName(start, activity, tz)).slice(0, 100), start, ended,
       Math.round(a.elapsedS - moving), a.notes?.slice(0, 2000) || null, source, sourceKey).lastInsertRowid);
     const bid = Number(db.prepare("INSERT INTO blocks (session_id, kind, position, activity_type_id) VALUES (?, 'cardio', 0, ?)").run(sid, typeId).lastInsertRowid);
     const route = a.route && a.route.length > 1 ? thin(a.route) : null;

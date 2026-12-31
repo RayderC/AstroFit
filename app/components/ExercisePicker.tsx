@@ -107,8 +107,12 @@ export function CreateExercise({ onClose, onCreated, initialName = "" }: { onClo
   const [primary, setPrimary] = useState<string[]>([]);
   const [secondary, setSecondary] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  const [asked, setAsked] = useState(false);
+  const noMuscles = asked && !primary.length;
 
   async function save() {
+    // Ask once. Without muscles it can't count toward balance, the heatmap or the coach.
+    if (!primary.length && !asked) { setAsked(true); return; }
     try {
       const ex = await api<ExerciseDTO>("/api/exercises", { body: { name, equipment, logType, primary, secondary } });
       onCreated(ex);
@@ -117,9 +121,10 @@ export function CreateExercise({ onClose, onCreated, initialName = "" }: { onClo
   const toggleIn = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter(x => x !== id) : [...arr, id]);
 
   return (
-    <Modal title="New exercise" onClose={onClose} footer={<button className="btn-primary" onClick={save} disabled={!name.trim()}>Create</button>}>
+    <Modal title="New exercise" onClose={onClose} footer={<button className="btn-primary" onClick={save} disabled={!name.trim()}>{noMuscles ? "Create without muscles" : "Create"}</button>}>
       <div className="form-stack">
         {err && <p className="form-error">{err}</p>}
+        {noMuscles && <p className="form-error">Which muscles does it work? Pick at least one primary muscle below, or it won&apos;t count toward your muscle balance.</p>}
         <div className="form-group">
           <label className="form-label">Name</label>
           <input className="form-input" value={name} onChange={e => setName(e.target.value)} autoFocus />

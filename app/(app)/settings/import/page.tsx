@@ -96,7 +96,7 @@ export default function ImportPage() {
           </div>
           <p className="form-hint" style={{ marginTop: 14 }}>
             {result.createdExercises} custom exercises and {result.createdActivities} activities created.
-            {result.createdExercises > 0 && " Set their muscles under Exercises so they count on the heatmap."}
+            {result.createdExercises > 0 && " Check their muscles under Exercises: any without them don't count on the heatmap."}
             {result.distanceDropped > 0 && ` ${result.distanceDropped} distances on weighted sets were left out, because lifting sets don't store distance.`}
           </p>
           <div className="flex gap-2" style={{ marginTop: 14 }}>
