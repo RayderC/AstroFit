@@ -12,7 +12,7 @@ docker build -t rayderc/astrofit:latest .
 docker rm -f astrofit; docker run -d --name astrofit -p 7090:7090 -v astrofit_data:/config --restart unless-stopped rayderc/astrofit:latest
 ```
 
-There is no test suite. Set `DATABASE_PATH` to a scratch file when running locally so you don't touch real data.
+`npm test` runs the tests in `tests/` against a throwaway database. Set `DATABASE_PATH` to a scratch file when running locally so you don't touch real data.
 
 ## Product rules
 
@@ -54,6 +54,16 @@ This is the rule most likely to cause data bugs:
 - `lib/strong.ts` is the pure CSV parser; `lib/repo/strongImport.ts` does matching and writes. Dedupe key is `sessions.source = 'strong'` + `source_key` (raw date + workout name). It deliberately excludes `Workout #`, which can renumber between exports.
 - `lib/migrateV1.ts`: runs before the DB opens when a v1 database (has `xp_events`) is found. It builds into a temp file and swaps it in only when complete. v1 stored raw numbers in an unrecorded unit, hence `V1_WEIGHT_UNIT` / `V1_DISTANCE_UNIT`.
 - `lib/export.ts`: Strong-layout CSV and full JSON backup.
+
+## Offline workouts
+
+- `lib/workoutOps.ts`: every change to a workout as plain data (`Op`), and `applyOp()`, which makes that change to a `SessionDTO`. Pure, used by the phone.
+- `lib/repo/sync.ts` + `POST /api/sessions/[id]/sync`: makes the same changes on the server. **The two must match**: `tests/offline.test.mjs` runs changes through both and compares the workouts. Each op has a key recorded in `sync_ops`, so sending twice is harmless, and one refused op doesn't stop the rest.
+- Blocks and sets made on the phone have random negative ids. `sync_ids` maps them to real rows, and the phone keeps using its own ids (`keepLocalIds`) so nothing remounts while someone is typing.
+- `lib/offline.ts`: the phone's copy (localStorage, per user), the queue, and the retry loop. The workout page only changes things through `act()`, online or not. Signing out clears it, after a warning if something is unsent.
+- `GET /api/offline`: the exercise list and starting sets, fetched when a workout opens so exercises can be added with no connection.
+- Times come from the phone but are corrected for a wrong clock (`now` in the request).
+- `keepPage()` saves the workout page and its files into the service worker's cache. Service workers need HTTPS, so over plain `http://` logging survives a lost connection but not closing the app.
 
 ## Design system
 

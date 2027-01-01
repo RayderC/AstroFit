@@ -8,9 +8,10 @@ import { useMe } from "@/app/components/MeContext";
 import GpsTracker, { savedTrack } from "./GpsTracker";
 import RouteSvg from "./RouteSvg";
 import { showsSpeed, splitsFromRoute } from "@/lib/geo";
-import { api, fmtDate, parseNum } from "@/lib/client";
+import { fmtDate, parseNum } from "@/lib/client";
 import { fmtDistance, fmtDuration, fmtPace, M_PER_MI, paceSecPer, toM } from "@/lib/units";
-import type { CardioBlockDTO, CardioDTO, SessionDTO } from "@/lib/types";
+import type { CardioBlockDTO, CardioDTO } from "@/lib/types";
+import type { OpBody } from "@/lib/workoutOps";
 
 const FT_PER_M = 3.28084;
 
@@ -25,11 +26,10 @@ function storeWatch(id: number, w: Watch | null) {
 }
 const watchSecs = (w: Watch) => w.baseS + Math.floor((Date.now() - w.startedAt) / 1000);
 
-export default function CardioCard({ block, finished, onSession, onChange }: {
+export default function CardioCard({ block, finished, act }: {
   block: CardioBlockDTO;
   finished: boolean;
-  onSession: (s: SessionDTO) => void;
-  onChange: (blockId: number, c: CardioDTO) => void;
+  act: (op: OpBody) => void;
 }) {
   const { me } = useMe();
   const du = me.distanceUnit;
@@ -68,7 +68,7 @@ export default function CardioCard({ block, finished, onSession, onChange }: {
       tick(n => n + 1);
       const secs = watchSecs(watch);
       // Only the time: the other fields in this closure may be stale.
-      if (secs - lastSaved.current >= 30) { lastSaved.current = secs; api(`/api/blocks/${block.id}/cardio`, { method: "PATCH", body: { durationS: secs } }).catch(() => {}); }
+      if (secs - lastSaved.current >= 30) { lastSaved.current = secs; act({ t: "cardio", id: block.id, patch: { durationS: secs } }); }
     }, 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,12 +98,12 @@ export default function CardioCard({ block, finished, onSession, onChange }: {
     };
   }
 
-  async function save(extra: Partial<CardioDTO> = {}) {
+  function save(extra: Partial<CardioDTO> = {}) {
     setErr("");
-    const body = { ...parsed(), ...extra };
-    onChange(block.id, { ...c, ...body });
-    try { await api(`/api/blocks/${block.id}/cardio`, { method: "PATCH", body }); }
-    catch (e) { setErr((e as Error).message); }
+    const patch = { ...parsed(), ...extra };
+    // Leaving a field without changing it isn't a change worth sending.
+    if (Object.entries(patch).every(([k, v]) => v === c[k as keyof CardioDTO])) return;
+    act({ t: "cardio", id: block.id, patch });
   }
 
   function startWatch() {
@@ -202,24 +202,24 @@ export default function CardioCard({ block, finished, onSession, onChange }: {
       )}
 
       {menu && <Sheet title={block.activity.name} onClose={() => setMenu(false)} actions={[
-        { label: "Move up", onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "PATCH", body: { move: "up" } })) },
-        { label: "Move down", onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "PATCH", body: { move: "down" } })) },
+        { label: "Move up", onClick: () => act({ t: "move", id: block.id, dir: "up" }) },
+        { label: "Move down", onClick: () => act({ t: "move", id: block.id, dir: "down" }) },
         { label: "Fill in from a screenshot", onClick: () => setShot(true) },
         { label: "Clear GPS route", hidden: !c.route, onClick: () => save({ route: null }) },
-        { label: "Remove", danger: true, onClick: async () => onSession(await api(`/api/blocks/${block.id}`, { method: "DELETE" })) },
+        { label: "Remove", danger: true, onClick: () => act({ t: "delBlock", id: block.id }) },
       ]} />}
 
-      {shot && <ScreenshotImport hasDistance={block.activity.hasDistance} onClose={() => setShot(false)} onFill={async v => {
+      {shot && <ScreenshotImport hasDistance={block.activity.hasDistance} onClose={() => setShot(false)} onFill={v => {
         setShot(false);
         storeWatch(block.id, null);
         setWatch(null);
-        await save({ ...v, done: true });
+        save({ ...v, done: true });
       }} />}
 
-      {gps && <GpsTracker blockId={block.id} title={block.activity.name} icon={block.activity.icon} onCancel={() => { setGps(false); setUnfinished(false); }} onFinish={async r => {
+      {gps && <GpsTracker blockId={block.id} title={block.activity.name} icon={block.activity.icon} onCancel={() => { setGps(false); setUnfinished(false); }} onFinish={r => {
         setGps(false);
         setUnfinished(false);
-        await save({ durationS: r.durationS, distanceM: r.distanceM, elevationM: r.elevationM, route: r.route.length > 1 ? r.route : null, done: true });
+        save({ durationS: r.durationS, distanceM: r.distanceM, elevationM: r.elevationM, route: r.route.length > 1 ? r.route : null, done: true });
       }} />}
     </div>
   );

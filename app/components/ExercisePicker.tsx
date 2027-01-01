@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Modal from "./Modal";
 import { api, useApi } from "@/lib/client";
+import { readKit } from "@/lib/offline";
 import { EQUIPMENT, MUSCLES } from "@/lib/exerciseSeed";
 import type { ExerciseDTO } from "@/lib/types";
 
@@ -23,7 +24,7 @@ export default function ExercisePicker({ title = "Add exercises", multi = true, 
   onClose: () => void;
   only?: ExerciseDTO[];
 }) {
-  const { data, reload } = useApi<Ex[]>(only ? null : "/api/exercises");
+  const { data, error, reload } = useApi<Ex[]>(only ? null : "/api/exercises", () => readKit()?.exercises);
   const [q, setQ] = useState("");
   const [muscle, setMuscle] = useState<string | null>(null);
   const [equip, setEquip] = useState<string | null>(null);
@@ -90,7 +91,7 @@ export default function ExercisePicker({ title = "Add exercises", multi = true, 
         </>
       )}
       <div className="picker-list">
-        {!data && !only && <div className="loading">Loading…</div>}
+        {!data && !only && <div className="loading">{error ?? "Loading…"}</div>}
         {recent.length > 0 && <><div className="section-label">Recent</div>{recent.map(row)}<div className="section-label" style={{ marginTop: 12 }}>All exercises</div></>}
         {list.map(row)}
         {(data || only) && !list.length && <div className="empty-state-desc" style={{ padding: 20 }}>No matches.</div>}

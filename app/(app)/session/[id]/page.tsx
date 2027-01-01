@@ -12,9 +12,11 @@ import CardioCard from "@/app/components/session/CardioCard";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import StravaSend from "@/app/components/session/StravaSend";
 import { useMe } from "@/app/components/MeContext";
-import { api, useApi } from "@/lib/client";
+import { api } from "@/lib/client";
+import { keepPage, readKit, refreshKit, useWorkout, type FinishResult } from "@/lib/offline";
+import { localSummary, startingSets, tmpId } from "@/lib/workoutOps";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, M_PER_MI, type DistanceUnit, type WeightUnit } from "@/lib/units";
-import type { BlockDTO, CardioDTO, LiftBlockDTO, RecordHit, SessionDTO, SessionSummary, SetDTO } from "@/lib/types";
+import type { BlockDTO, LiftBlockDTO, RecordHit, SessionDTO } from "@/lib/types";
 
 function elapsedOf(s: SessionDTO) {
   const end = s.endedAt ? Date.parse(s.endedAt) : Date.now();
@@ -34,14 +36,14 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const { me } = useMe();
-  const { data: s, setData, error } = useApi<SessionDTO>(`/api/sessions/${id}`);
+  const { s, error, problem, result, act, flush, forget } = useWorkout(Number(id));
   const rest = useRestTimer(Number(id));
   const [, tick] = useState(0);
   const [picker, setPicker] = useState(false);
   const [cardioPick, setCardioPick] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rename, setRename] = useState(false);
-  const [summary, setSummary] = useState<{ summary: SessionSummary; records: RecordHit[] } | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
@@ -54,13 +56,11 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
     return () => clearInterval(t);
   }, [finished]);
 
-  const onSetsChanged = useCallback((blockId: number, sets: SetDTO[]) => {
-    setData(prev => prev && { ...prev, blocks: prev.blocks.map(b => (b.id === blockId && b.kind === "lift" ? { ...b, sets } : b)) });
-  }, [setData]);
-
-  const onCardioChanged = useCallback((blockId: number, cardio: CardioDTO) => {
-    setData(prev => prev && { ...prev, blocks: prev.blocks.map(b => (b.id === blockId && b.kind === "cardio" ? { ...b, cardio } : b)) });
-  }, [setData]);
+  // Get ready for losing the connection: what exercises start with, and this page itself.
+  useEffect(() => {
+    refreshKit().catch(() => {});
+    keepPage(`/session/${id}`).then(() => keepPage("/"));
+  }, [id]);
 
   // Rest after a completed set. Inside a superset, only rest after the last exercise of the round.
   const onSetDone = useCallback((block: LiftBlockDTO) => {
@@ -95,43 +95,50 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const doneSets = s.blocks.reduce((n, b) => n + (b.kind === "lift" ? b.sets.filter(x => x.done && x.kind !== "warmup").length : 0), 0);
   const volume = s.blocks.reduce((v, b) => v + (b.kind === "lift" ? b.sets.filter(x => x.done && x.kind !== "warmup").reduce((a, x) => a + (x.weightKg ?? 0) * (x.reps ?? 0), 0) : 0), 0);
 
-  async function patch(body: Record<string, unknown>) {
-    setErr("");
-    try { setData(await api<SessionDTO>(`/api/sessions/${id}`, { method: "PATCH", body })); }
-    catch (e) { setErr((e as Error).message); }
-  }
-
   async function finish() {
     setConfirmFinish(false);
+    if (!s!.blocks.some(b => (b.kind === "lift" ? b.sets.some(x => x.done) : b.cardio.done))) {
+      return setErr("Nothing logged yet. Complete at least one set or cardio entry, or discard the workout.");
+    }
     setBusy(true); setErr("");
     rest.stop();
     try {
       // blur any focused input first so its value is saved
       (document.activeElement as HTMLElement | null)?.blur();
       await new Promise(r => setTimeout(r, 150));
-      const res = await api<{ summary: SessionSummary; records: RecordHit[] }>(`/api/sessions/${id}`, { method: "PATCH", body: { action: "finish" } });
-      setSummary(res);
-    } catch (e) { setErr((e as Error).message); }
-    finally { setBusy(false); }
+      act({ t: "finish" });
+      await flush();
+      setShowSummary(true);
+    } finally { setBusy(false); }
   }
 
   async function discard() {
     if (!confirm(finished ? "Delete this workout permanently?" : "Discard this workout? Nothing will be saved.")) return;
+    setErr("");
+    try { await api(`/api/sessions/${id}`, { method: "DELETE" }); }
+    catch (e) { return setErr(`${(e as Error).message} Deleting a workout needs a connection.`); }
     rest.stop();
-    await api(`/api/sessions/${id}`, { method: "DELETE" });
+    forget();
     router.replace(finished ? "/history" : "/");
   }
 
   async function addExercises(ids: number[], superset: boolean) {
-    const next = await api<SessionDTO>(`/api/sessions/${id}/blocks`, { body: { exerciseIds: ids, superset } });
-    setData(next);
+    setErr("");
+    // One made a moment ago isn't in the phone's list yet.
+    if (!ids.every(i => readKit()?.exercises.some(e => e.id === i))) await refreshKit().catch(() => {});
     setPicker(false);
+    const kit = readKit();
+    if (!ids.every(i => kit?.exercises.some(e => e.id === i))) return setErr("Can't reach AstroFit, and that exercise isn't saved on this phone yet.");
+    act({ t: "addLift", group: superset && ids.length > 1 ? Date.now() % 1_000_000 : null, items: ids.map(exerciseId => ({ tmp: tmpId(), exerciseId, sets: startingSets(kit, exerciseId) })) });
     setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 50);
   }
 
   async function addCardio(activityTypeId: number) {
-    setData(await api<SessionDTO>(`/api/sessions/${id}/blocks`, { body: { activityTypeId } }));
+    setErr("");
+    if (!readKit()?.activities.some(a => a.id === activityTypeId)) await refreshKit().catch(() => {});
     setCardioPick(false);
+    if (!readKit()?.activities.some(a => a.id === activityTypeId)) return setErr("Can't reach AstroFit, and that activity isn't saved on this phone yet.");
+    act({ t: "addCardio", tmp: tmpId(), activityTypeId });
   }
 
   return (
@@ -141,7 +148,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         {!finished ? (
           <div className="session-clock">
             <span className={`clock ${s.pausedAt ? "paused" : ""}`}>{fmtDuration(elapsedOf(s))}</span>
-            <button className="icon-btn" onClick={() => patch({ action: s.pausedAt ? "resume" : "pause" })} aria-label={s.pausedAt ? "Resume" : "Pause"}>
+            <button className="icon-btn" onClick={() => act({ t: s.pausedAt ? "resume" : "pause" })} aria-label={s.pausedAt ? "Resume" : "Pause"}>
               <Icon name={s.pausedAt ? "play" : "pause"} size={16} />
             </button>
           </div>
@@ -158,7 +165,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Workout options"><Icon name="more" size={16} /></button>
         </div>
         {s.notes && <p className="session-notes" onClick={() => setRename(true)}>{s.notes}</p>}
-        {err && <p className="form-error">{err}</p>}
+        {(err || problem) && <p className="form-error">{err || problem}</p>}
       </div>
 
       {s.blocks.length === 0 && (
@@ -173,10 +180,10 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           const cards = g.map(b => (
             <div key={b.id} id={`block-${b.id}`}>
               {b.kind === "lift"
-                ? <LiftCard sessionId={s.id} block={b} finished={finished} onSession={setData} onSetsChanged={onSetsChanged} onSetDone={onSetDone}
+                ? <LiftCard block={b} finished={finished} act={act} onSetDone={onSetDone}
                     canSupersetNext={(() => { const all = s.blocks; const k = all.findIndex(x => x.id === b.id); return all[k + 1]?.kind === "lift"; })()}
                     inSuperset={g.length > 1} />
-                : <CardioCard block={b} finished={finished} onSession={setData} onChange={onCardioChanged} />}
+                : <CardioCard block={b} finished={finished} act={act} />}
             </div>
           ));
           return g.length > 1
@@ -200,10 +207,13 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       {cardioPick && <ActivityPicker onClose={() => setCardioPick(false)} onPick={addCardio} />}
       {menu && <Sheet title="Workout" onClose={() => setMenu(false)} actions={[
         { label: "Rename / notes", onClick: () => setRename(true) },
-        { label: "Save as routine", onClick: async () => { const r = await api<{ id: number }>("/api/routines", { body: { fromSessionId: s.id } }); router.push(`/routines/${r.id}`); } },
+        { label: "Save as routine", onClick: async () => {
+          try { await flush(); const r = await api<{ id: number }>("/api/routines", { body: { fromSessionId: s.id } }); router.push(`/routines/${r.id}`); }
+          catch (e) { setErr((e as Error).message); }
+        } },
         { label: finished ? "Delete workout" : "Discard workout", danger: true, onClick: discard },
       ]} />}
-      {rename && <MetaModal s={s} onClose={() => setRename(false)} onSave={async b => { await patch(b); setRename(false); }} />}
+      {rename && <MetaModal s={s} onClose={() => setRename(false)} onSave={b => { act({ t: "meta", ...b }); setRename(false); }} />}
       {confirmFinish && (
         <Modal title="Finish workout?" onClose={() => setConfirmFinish(false)} footer={<>
           <button className="btn-secondary" onClick={() => setConfirmFinish(false)}>Keep going</button>
@@ -217,12 +227,12 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           </p>
         </Modal>
       )}
-      {summary && <SummaryModal data={summary} onClose={() => router.replace("/")} />}
+      {showSummary && finished && <SummaryModal data={result ?? { summary: localSummary(s), records: [] }} saved={!!result} onClose={() => router.replace("/")} />}
     </div>
   );
 }
 
-function MetaModal({ s, onClose, onSave }: { s: SessionDTO; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
+function MetaModal({ s, onClose, onSave }: { s: SessionDTO; onClose: () => void; onSave: (b: { name: string; notes: string | null; startedAt?: string; endedAt?: string }) => void }) {
   const [name, setName] = useState(s.name);
   const [notes, setNotes] = useState(s.notes ?? "");
   const [start, setStart] = useState(toLocalInput(s.startedAt));
@@ -254,7 +264,7 @@ function recordValue(r: RecordHit, wu: WeightUnit, du: DistanceUnit) {
   return `${fmtWeight(v, wu)} ${wu}`;
 }
 
-function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; records: RecordHit[] }; onClose: () => void }) {
+function SummaryModal({ data, saved, onClose }: { data: FinishResult; saved: boolean; onClose: () => void }) {
   const { me } = useMe();
   const s = data.summary;
   return (
@@ -277,7 +287,9 @@ function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; reco
           </ul>
         </>
       )}
-      <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />
+      {saved
+        ? <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />
+        : <p className="offline-note">Saved on this phone. It goes to AstroFit, and any new records show up, when you&apos;re back online.</p>}
     </Modal>
   );
 }

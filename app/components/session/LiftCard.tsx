@@ -6,9 +6,12 @@ import Icon from "@/app/components/Icon";
 import Modal, { Sheet } from "@/app/components/Modal";
 import ExercisePicker from "@/app/components/ExercisePicker";
 import { useMe } from "@/app/components/MeContext";
+import { useReachable } from "@/lib/net";
+import { readKit } from "@/lib/offline";
+import { startingSets, tmpId, type BlockPatch, type OpBody, type SetPatch } from "@/lib/workoutOps";
 import { api, parseNum } from "@/lib/client";
 import { fmtDuration, fmtWeight, parseDuration, toKg } from "@/lib/units";
-import type { ExerciseDTO, LiftBlockDTO, SessionDTO, SetDTO, SetKind } from "@/lib/types";
+import type { ExerciseDTO, LiftBlockDTO, SetDTO, SetKind } from "@/lib/types";
 
 type Draft = { w: string; r: string; d: string };
 
@@ -19,17 +22,16 @@ export function setLabels(sets: { kind: SetKind }[]) {
   return sets.map(s => (s.kind === "warmup" ? "W" : s.kind === "drop" ? "D" : (++n, s.kind === "failure" ? `${n}F` : String(n))));
 }
 
-export default function LiftCard({ sessionId, block, finished, onSession, onSetsChanged, onSetDone, canSupersetNext, inSuperset }: {
-  sessionId: number;
+export default function LiftCard({ block, finished, act, onSetDone, canSupersetNext, inSuperset }: {
   block: LiftBlockDTO;
   finished: boolean;
-  onSession: (s: SessionDTO) => void;
-  onSetsChanged: (blockId: number, sets: SetDTO[]) => void;
+  act: (op: OpBody) => void;
   onSetDone: (block: LiftBlockDTO) => void;
   canSupersetNext: boolean;
   inSuperset: boolean;
 }) {
   const { me } = useMe();
+  const online = useReachable();
   const unit = me.weightUnit;
   const lt = block.exercise.logType;
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
@@ -74,12 +76,9 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
     };
   }
 
-  async function patchSet(s: SetDTO, body: Partial<SetDTO>) {
+  function patchSet(s: SetDTO, patch: SetPatch) {
     setErr("");
-    const updated = block.sets.map(x => (x.id === s.id ? { ...x, ...body } : x));
-    onSetsChanged(block.id, updated);
-    try { await api(`/api/sets/${s.id}`, { method: "PATCH", body }); }
-    catch (e) { setErr((e as Error).message); onSetsChanged(block.id, block.sets); }
+    act({ t: "set", id: s.id, patch });
   }
 
   function commit(s: SetDTO) {
@@ -87,7 +86,7 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
     if (!d) return;
     const w = parseNum(d.w);
     const r = parseNum(d.r);
-    const body: Partial<SetDTO> = {
+    const body: SetPatch = {
       weightKg: w != null ? toKg(w, unit) : null,
       reps: r != null ? Math.round(r) : null,
       durationS: d.d ? parseDuration(d.d) : null,
@@ -96,7 +95,7 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
     patchSet(s, body);
   }
 
-  async function toggleDone(s: SetDTO, i: number) {
+  function toggleDone(s: SetDTO, i: number) {
     if (s.done) return patchSet(s, { done: false });
     const v = valuesFor(s, i);
     if (lt === "time" ? !v.durationS : !v.reps) { setErr(lt === "time" ? "Enter a time first" : "Enter reps first"); return; }
@@ -108,26 +107,17 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
         d: v.durationS != null ? fmtDuration(v.durationS) : "",
       },
     }));
-    await patchSet(s, { ...v, done: true });
+    patchSet(s, { ...v, done: true });
     if (!finished) onSetDone(block);
   }
 
-  async function blockPatch(body: Record<string, unknown>) {
-    try { onSession(await api<SessionDTO>(`/api/blocks/${block.id}`, { method: "PATCH", body })); }
-    catch (e) { setErr((e as Error).message); }
-  }
+  const blockPatch = (patch: BlockPatch) => act({ t: "block", id: block.id, patch });
+  const addSet = () => act({ t: "addSet", block: block.id, tmp: tmpId() });
 
-  async function addSet() {
-    onSession(await api<SessionDTO>(`/api/blocks/${block.id}/sets`, { body: {} }));
-  }
-
-  async function removeSet(s: SetDTO) {
+  function removeSet(s: SetDTO) {
     setErr("");
     setSwipe(null);
-    try {
-      await api(`/api/sets/${s.id}`, { method: "DELETE" });
-      onSetsChanged(block.id, block.sets.filter(x => x.id !== s.id));
-    } catch (e) { setErr((e as Error).message); }
+    act({ t: "delSet", id: s.id });
   }
 
   function removeLastSet() {
@@ -161,7 +151,15 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
   }
 
   async function openSwap() {
-    setAlts(await api<ExerciseDTO[]>(`/api/exercises/${block.exercise.id}/alternatives`));
+    setErr("");
+    try { setAlts(await api<ExerciseDTO[]>(`/api/exercises/${block.exercise.id}/alternatives`, { timeoutMs: 8000 })); }
+    catch (e) {
+      const all = readKit()?.exercises.filter(x => x.id !== block.exercise.id);
+      if (!all) return setErr((e as Error).message);
+      // The same picks the server makes: same movement first, then the same muscle.
+      const same = all.filter(x => x.pattern && x.pattern === block.exercise.pattern);
+      setAlts([...same, ...all.filter(x => !same.includes(x) && x.primary.some(m => block.exercise.primary.includes(m)))].slice(0, 40));
+    }
     setModal("swap");
   }
 
@@ -171,7 +169,9 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
   return (
     <div className={`lift-card ${inSuperset ? "in-superset" : ""}`}>
       <div className="lift-head">
-        <Link href={`/exercises/${block.exercise.id}`} className="lift-name">{block.exercise.displayName}</Link>
+        {online
+          ? <Link href={`/exercises/${block.exercise.id}`} className="lift-name">{block.exercise.displayName}</Link>
+          : <span className="lift-name">{block.exercise.displayName}</span>}
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Exercise options"><Icon name="more" /></button>
       </div>
 
@@ -261,15 +261,15 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
 
       {menu && (
         <Sheet title={block.exercise.displayName} onClose={() => setMenu(false)} actions={[
-          { label: inSuperset ? "Remove from superset" : "Superset with next exercise", onClick: () => blockPatch({ superset: true }), hidden: !inSuperset && !canSupersetNext },
+          { label: inSuperset ? "Remove from superset" : "Superset with next exercise", onClick: () => act({ t: "superset", id: block.id, group: Date.now() % 1_000_000 }), hidden: !inSuperset && !canSupersetNext },
           { label: "Replace exercise", onClick: openSwap },
           { label: "Rep range", onClick: () => setModal("range"), hidden: lt !== "weight_reps" },
           { label: "Rest timer", onClick: () => setModal("rest") },
           { label: "Note", onClick: () => setModal("note") },
-          { label: "Move up", onClick: () => blockPatch({ move: "up" }) },
-          { label: "Move down", onClick: () => blockPatch({ move: "down" }) },
-          { label: "Exercise history", onClick: () => { window.location.href = `/exercises/${block.exercise.id}`; } },
-          { label: "Remove exercise", danger: true, onClick: async () => onSession(await api<SessionDTO>(`/api/blocks/${block.id}`, { method: "DELETE" })) },
+          { label: "Move up", onClick: () => act({ t: "move", id: block.id, dir: "up" }) },
+          { label: "Move down", onClick: () => act({ t: "move", id: block.id, dir: "down" }) },
+          { label: "Exercise history", hidden: !online, onClick: () => { window.location.href = `/exercises/${block.exercise.id}`; } },
+          { label: "Remove exercise", danger: true, onClick: () => act({ t: "delBlock", id: block.id }) },
         ]} />
       )}
 
@@ -285,11 +285,11 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
 
       {modal === "range" && <RangeModal block={block} onClose={() => setModal(null)} onSave={(lo, hi) => blockPatch({ repMin: lo, repMax: hi })} />}
       {modal === "rest" && <RestModal value={block.restS} onClose={() => setModal(null)} onSave={(v, def) => blockPatch({ restS: v, saveRestDefault: def })} />}
-      {modal === "note" && <NoteModal exerciseId={block.exercise.id} value={block.stickyNote ?? ""} onClose={() => setModal(null)}
-        onSaved={async () => onSession(await api<SessionDTO>(`/api/sessions/${sessionId}`))} />}
+      {modal === "note" && <NoteModal value={block.stickyNote ?? ""} onClose={() => setModal(null)}
+        onSave={note => act({ t: "note", exerciseId: block.exercise.id, note })} />}
       {modal === "swap" && alts && (
         <ExercisePicker title="Replace with…" multi={false} only={alts} onClose={() => setModal(null)}
-          onPick={async ([id]) => { setModal(null); await blockPatch({ exerciseId: id }); }} />
+          onPick={([id]) => { setModal(null); act({ t: "swap", id: block.id, exerciseId: id, sets: startingSets(readKit(), id) }); }} />
       )}
     </div>
   );
@@ -353,13 +353,10 @@ export function RestModal({ value, onClose, onSave, showDefault = true }: { valu
   );
 }
 
-function NoteModal({ exerciseId, value, onClose, onSaved }: { exerciseId: number; value: string; onClose: () => void; onSaved: () => void }) {
+function NoteModal({ value, onClose, onSave }: { value: string; onClose: () => void; onSave: (note: string | null) => void }) {
   const [v, setV] = useState(value);
   return (
-    <Modal title="Exercise note" onClose={onClose} footer={<button className="btn-primary" onClick={async () => {
-      await api(`/api/exercises/${exerciseId}`, { method: "PATCH", body: { prefs: { note: v.trim() || null } } });
-      onClose(); onSaved();
-    }}>Save</button>}>
+    <Modal title="Exercise note" onClose={onClose} footer={<button className="btn-primary" onClick={() => { onSave(v.trim() || null); onClose(); }}>Save</button>}>
       <p className="form-hint" style={{ marginBottom: 10 }}>Shows every time you do this exercise — seat height, grip, cues.</p>
       <textarea className="form-textarea" value={v} onChange={e => setV(e.target.value)} maxLength={500} autoFocus />
     </Modal>

@@ -1763,6 +1763,22 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; font-family: i
 .strava-send { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; }
 .strava-send a { color: #fc6a2a; }
 
+/* ── Offline bar: fixed at the very top, with everything else pushed down by its height ── */
+.offline-bar {
+  position: fixed; top: 0; left: var(--sidebar-w); right: 0; z-index: 90; height: calc(28px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0;
+  display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  background: #3a2a08; color: #fcd34d; border-bottom: 1px solid rgba(245, 158, 11, 0.5); white-space: nowrap; overflow: hidden;
+}
+.offline-bar.saving { background: #0b2a33; color: var(--accent-cyan); border-color: rgba(34, 211, 238, 0.4); }
+.has-offbar .dashboard-main { padding-top: 64px; }
+@media (max-width: 900px) {
+  .offline-bar { left: 0; }
+  .has-offbar .dashboard-main { padding-top: calc(48px + env(safe-area-inset-top)); }
+  .has-offbar .dashboard-main.in-session { padding-top: calc(28px + env(safe-area-inset-top)); }
+  .has-offbar .session-head-top { padding-top: 8px; }
+}
+.offline-note { margin: 16px 0 0; font-size: 13px; color: #fcd34d; }
+
 /* Decoration that loops forever moves in small steps (see steps() above), so the page isn't redrawn 60 times a
    second for changes nobody can see. With Reduce Motion on, it holds still. */
 @media (prefers-reduced-motion: reduce) {

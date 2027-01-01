@@ -66,6 +66,29 @@ export type LiftBlockDTO = {
   sets: SetDTO[];
   previous: PrevSet[];
   suggestion: Suggestion | null;
+  /** Best estimated max before this workout, in kg. Null the first time. */
+  bestE1rmKg: number | null;
+};
+
+/** What an exercise starts with when it's added, so a phone with no connection can add it too. */
+export type ExerciseKit = {
+  exerciseId: number;
+  repMin: number | null;
+  repMax: number | null;
+  restS: number;
+  stickyNote: string | null;
+  previous: PrevSet[];
+  suggestion: Suggestion | null;
+  bestE1rmKg: number | null;
+  sets: PrevSet[];
+};
+export type OfflineKit = {
+  exercises: (ExerciseDTO & { timesDone: number; lastDone: string | null })[];
+  activities: ActivityDTO[];
+  /** Exercises done before. Anything else starts as three empty sets. */
+  kits: ExerciseKit[];
+  previousCardio: Record<number, CardioBlockDTO["previous"]>;
+  restDefault: number;
 };
 
 export type CardioBlockDTO = {

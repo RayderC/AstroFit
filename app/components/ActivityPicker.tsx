@@ -4,10 +4,11 @@ import { useState } from "react";
 import Icon from "./Icon";
 import Modal from "./Modal";
 import { api, useApi } from "@/lib/client";
+import { readKit } from "@/lib/offline";
 import type { ActivityDTO } from "@/lib/types";
 
 export default function ActivityPicker({ onClose, onPick }: { onClose: () => void; onPick: (id: number) => void }) {
-  const { data, setData } = useApi<ActivityDTO[]>("/api/activity-types");
+  const { data, setData } = useApi<ActivityDTO[]>("/api/activity-types", () => readKit()?.activities);
   const [name, setName] = useState("");
   return (
     <Modal title="Add cardio" onClose={onClose}>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/app/components/Icon";
 import Modal from "@/app/components/Modal";
@@ -12,6 +12,8 @@ import ScreenshotImport from "@/app/components/ScreenshotImport";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
+import { flushAll } from "@/lib/offline";
+import { useReachable } from "@/lib/net";
 import { fmtDistance, fmtDuration, fmtWeight, kgTo, parseDuration, toM } from "@/lib/units";
 import type { BalanceCheck, RoutineDTO, SessionSummary, Suggestion } from "@/lib/types";
 
@@ -41,7 +43,9 @@ export default function TodayPage() {
   const router = useRouter();
   const weekday = new Date().getDay();
   const url = useMemo(() => `/api/today?weekStart=${encodeURIComponent(weekStartIso())}&weekday=${weekday}`, [weekday]);
-  const { data, reload } = useApi<Today>(url);
+  const { data, error, reload } = useApi<Today>(url);
+  const online = useReachable();
+  useEffect(() => { if (online && error) reload(); }, [online, error, reload]);
   const [cardio, setCardio] = useState<number | null | "pick">(null);
   const [shot, setShot] = useState(false);
   const [err, setErr] = useState("");
@@ -49,11 +53,19 @@ export default function TodayPage() {
   async function start(body: object) {
     setErr("");
     try {
+      await flushAll(); // a workout finished offline has to end before the next one can start
       const s = await api<{ id: number }>("/api/sessions", { body });
       router.push(`/session/${s.id}`);
     } catch (e) { setErr((e as Error).message); }
   }
 
+  if (!data && error) return (
+    <div className="empty-state">
+      <div className="empty-state-title">{online ? error : "You're offline"}</div>
+      <div className="empty-state-desc">{online ? "" : "A workout you already started keeps working, and syncs when you're back. Everything else needs a connection."}</div>
+      <button className="btn-secondary" onClick={reload}>Try again</button>
+    </div>
+  );
   if (!data) return <div className="loading">Loading…</div>;
 
   const w = data.week;

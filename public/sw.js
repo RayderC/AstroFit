@@ -1,6 +1,6 @@
 // Network first: always try for fresh pages, and fall back to the last copy when offline.
 // API calls are never cached, so workout data can't go stale or outlive a sign-out.
-const CACHE = "astrofit-v3";
+const CACHE = "astrofit-v4";
 const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", event => {
@@ -33,7 +33,8 @@ self.addEventListener("fetch", event => {
         return res;
       })
       .catch(async () => {
-        const hit = await caches.match(req);
+        // Ignoring Vary: the page saves its own copy (lib/offline.ts), and that request looks different from a navigation.
+        const hit = await caches.match(req, { ignoreVary: true });
         if (hit) return hit;
         if (req.mode === "navigate") return (await caches.match("/offline.html")) ?? Response.error();
         return Response.error();

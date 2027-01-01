@@ -1,34 +1,55 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setReachable } from "./net";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export async function api<T = any>(url: string, opts: { method?: string; body?: unknown; raw?: string } = {}): Promise<T> {
+/**
+ * Gives up after `ms`, even if the browser never settles the request. A connection that drops at the wrong moment
+ * hang, and one request that never ends would stop all later retries.
+ */
+function within<T>(ms: number | undefined, run: (signal?: AbortSignal) => Promise<T>): Promise<T> {
+  if (!ms) return run();
+  const c = new AbortController();
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => { reject(new Error("Timed out")); c.abort(); }, ms);
+    run(c.signal).then(resolve, reject).finally(() => clearTimeout(t));
+  });
+}
+
+export async function api<T = any>(url: string, opts: { method?: string; body?: unknown; raw?: string; timeoutMs?: number } = {}): Promise<T> {
   const headers: Record<string, string> = { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "" };
   if (opts.raw !== undefined) headers["Content-Type"] = "text/plain";
   else if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, {
+  let res: Response;
+  try { res = await within(opts.timeoutMs, signal => fetch(url, {
     method: opts.method ?? (opts.body !== undefined || opts.raw !== undefined ? "POST" : "GET"),
     headers,
     body: opts.raw ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
-  });
+    signal,
+  })); }
+  catch { setReachable(false); throw new ApiError(0, "Can't reach AstroFit. Check your connection."); }
+  // 502-504 and Cloudflare's 52x/530 come from whatever is in front of the app, so the app itself is out of reach.
+  setReachable(!(res.status >= 502 && res.status <= 504) && !(res.status >= 520 && res.status <= 530));
   if (res.status === 401 && typeof window !== "undefined") {
     window.location.href = "/login";
   }
-  const data = await res.json().catch(() => ({}));
+  const data = await within(opts.timeoutMs, () => res.json()).catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data?.message || `Request failed (${res.status})`);
   return data as T;
 }
 
-/** Tiny data hook: fetches on mount / url change, exposes reload and local mutate. */
-export function useApi<T>(url: string | null) {
+/** Tiny data hook: fetches on mount / url change, exposes reload and local mutate. `saved` fills in with no connection. */
+export function useApi<T>(url: string | null, saved?: () => T | null | undefined) {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!url);
   const seq = useRef(0);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
 
   const reload = useCallback(async () => {
     if (!url) return;
@@ -38,7 +59,10 @@ export function useApi<T>(url: string | null) {
       const d = await api<T>(url);
       if (n === seq.current) { setData(d); setError(null); }
     } catch (e) {
-      if (n === seq.current) setError((e as Error).message);
+      if (n !== seq.current) return;
+      const copy = (e as ApiError).status === 0 || (e as ApiError).status >= 502 ? savedRef.current?.() : null;
+      if (copy != null) setData(copy);
+      else setError((e as Error).message);
     } finally {
       if (n === seq.current) setLoading(false);
     }

@@ -4,10 +4,10 @@ import { bad, notFound, type UserRow } from "../api";
 import { suggest } from "../progression";
 import { localStamp, safeTz } from "../tz";
 import { e1rm } from "../units";
-import { getActivity, getExerciseRow, getPrefs, setPrefs, toExerciseDTO, type ExerciseRow } from "./exercises";
+import { getActivity, getExerciseRow, getPrefs, listActivities, listExercises, setPrefs, toExerciseDTO, type ExerciseRow } from "./exercises";
 import { exerciseDisplayName } from "../exerciseSeed";
 import type {
-  BlockDTO, CardioDTO, PrevSet, RecordHit, RoutineBlockDTO, SessionDTO, SessionSummary, SetDTO, SetKind,
+  BlockDTO, CardioDTO, ExerciseKit, OfflineKit, PrevSet, RecordHit, RoutineBlockDTO, SessionDTO, SessionSummary, SetDTO, SetKind,
 } from "../types";
 
 type SessionRow = {
@@ -74,12 +74,20 @@ export function previousSets(userId: number, exerciseId: number, excludeSessionI
     .map(s => ({ kind: s.kind, weightKg: s.weight_kg, reps: s.reps, durationS: s.duration_s }));
 }
 
-function previousCardio(userId: number, activityId: number, excludeSessionId: number) {
+function previousCardio(userId: number, activityId: number, excludeSessionId: number | null) {
   const r = db.prepare(`SELECT c.duration_s, c.distance_m, se.started_at FROM cardio c JOIN blocks b ON b.id = c.block_id
     JOIN sessions se ON se.id = b.session_id WHERE se.user_id = ? AND b.activity_type_id = ? AND se.ended_at IS NOT NULL
-      AND se.id != ? AND c.done = 1 ORDER BY se.started_at DESC LIMIT 1`).get(userId, activityId, excludeSessionId) as
+      AND se.id IS NOT ? AND c.done = 1 ORDER BY se.started_at DESC LIMIT 1`).get(userId, activityId, excludeSessionId) as
     { duration_s: number | null; distance_m: number | null; started_at: string } | undefined;
   return r ? { durationS: r.duration_s, distanceM: r.distance_m, date: r.started_at } : null;
+}
+
+/** The best estimated max from earlier workouts, for spotting a record as it happens. */
+function bestE1rm(userId: number, exerciseId: number, excludeSessionId: number | null): number | null {
+  const rows = db.prepare(`SELECT st.weight_kg w, st.reps r FROM sets st JOIN blocks b ON b.id = st.block_id JOIN sessions se ON se.id = b.session_id
+    WHERE se.user_id = ? AND b.exercise_id = ? AND se.ended_at IS NOT NULL AND se.id IS NOT ? AND st.done = 1 AND st.kind != 'warmup'
+      AND st.weight_kg > 0 AND st.reps > 0`).all(userId, exerciseId, excludeSessionId) as { w: number; r: number }[];
+  return rows.length ? Math.max(...rows.map(x => e1rm(x.w, x.r))) : null;
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -103,6 +111,7 @@ export function getSession(user: UserRow, id: number): SessionDTO {
         sets,
         previous: previousSets(user.id, exRow.id, id),
         suggestion: suggest(user.id, exRow.id, { repMin: b.rep_min, repMax: b.rep_max, excludeSessionId: id, unit: user.weight_unit }),
+        bestE1rmKg: bestE1rm(user.id, exRow.id, id),
       };
     }
     const c = db.prepare("SELECT * FROM cardio WHERE block_id = ?").get(b.id) as CardioRow | undefined;
@@ -193,13 +202,11 @@ function nextPosition(sessionId: number) {
   return ((db.prepare("SELECT MAX(position) p FROM blocks WHERE session_id = ?").get(sessionId) as { p: number | null }).p ?? -1) + 1;
 }
 
-/** Build the starting sets for an exercise: copy last time's sets, apply progression, or use routine targets. */
-function seedSets(user: UserRow, blockId: number, exerciseId: number, sessionId: number,
-  o: { count?: number | null; repMin?: number | null; repMax?: number | null; targetWeightKg?: number | null }) {
+/** The starting sets for an exercise: copy last time's sets, apply progression, or use routine targets. */
+function planSets(user: UserRow, exerciseId: number, sessionId: number | null,
+  o: { count?: number | null; repMin?: number | null; repMax?: number | null; targetWeightKg?: number | null }): PrevSet[] {
   const prev = previousSets(user.id, exerciseId, sessionId);
-  const sug = suggest(user.id, exerciseId, { repMin: o.repMin, repMax: o.repMax, excludeSessionId: sessionId, unit: user.weight_unit });
-  const ins = db.prepare("INSERT INTO sets (block_id, position, kind, weight_kg, reps, duration_s) VALUES (?, ?, ?, ?, ?, ?)");
-
+  const sug = suggest(user.id, exerciseId, { repMin: o.repMin, repMax: o.repMax, excludeSessionId: sessionId ?? undefined, unit: user.weight_unit });
   let plan: { kind: SetKind; w: number | null; r: number | null; d: number | null }[];
   if (prev.length) {
     plan = prev.map(p => ({ kind: p.kind, w: p.weightKg, r: p.reps, d: p.durationS }));
@@ -216,25 +223,60 @@ function seedSets(user: UserRow, blockId: number, exerciseId: number, sessionId:
     const n = o.count ?? 3;
     plan = Array.from({ length: n }, () => ({ kind: "normal" as SetKind, w: o.targetWeightKg ?? null, r: o.repMin ?? null, d: null }));
   }
-  plan.forEach((p, i) => ins.run(blockId, i, p.kind, p.w, p.r, p.d));
+  return plan.map(p => ({ kind: p.kind, weightKg: p.w, reps: p.r, durationS: p.d }));
+}
+
+/** Returns the new sets' ids, in order. */
+function insertSets(blockId: number, sets: PrevSet[]) {
+  const ins = db.prepare("INSERT INTO sets (block_id, position, kind, weight_kg, reps, duration_s) VALUES (?, ?, ?, ?, ?, ?)");
+  return sets.map((p, i) => Number(ins.run(blockId, i, p.kind, p.weightKg, p.reps, p.durationS).lastInsertRowid));
+}
+
+/** The rep range used last time, kept when nothing else sets one. */
+function lastRange(userId: number, exerciseId: number, sessionId: number | null) {
+  return db.prepare(`SELECT b.rep_min, b.rep_max FROM blocks b JOIN sessions se ON se.id = b.session_id
+    WHERE se.user_id = ? AND b.exercise_id = ? AND b.rep_min IS NOT NULL AND se.id IS NOT ? ORDER BY se.started_at DESC LIMIT 1`)
+    .get(userId, exerciseId, sessionId) as { rep_min: number; rep_max: number } | undefined;
+}
+
+/** Everything a phone needs to add exercises and cardio while it has no connection. */
+export function offlineKit(user: UserRow): OfflineKit {
+  const usage = new Map((db.prepare(`SELECT b.exercise_id id, COUNT(DISTINCT b.session_id) n, MAX(se.started_at) last
+    FROM blocks b JOIN sessions se ON se.id = b.session_id WHERE se.user_id = ? AND b.kind = 'lift' GROUP BY b.exercise_id`)
+    .all(user.id) as { id: number; n: number; last: string }[]).map(u => [u.id, u]));
+  const exercises = listExercises(user.id).map(e => ({ ...e, timesDone: usage.get(e.id)?.n ?? 0, lastDone: usage.get(e.id)?.last ?? null }));
+  const activeId = activeSession(user.id)?.id ?? null;
+  const kits = exercises.filter(e => e.timesDone > 0).map((e): ExerciseKit => {
+    const prefs = getPrefs(user.id, e.id);
+    const r = lastRange(user.id, e.id, activeId);
+    const range = { repMin: r?.rep_min ?? null, repMax: r?.rep_max ?? null };
+    return {
+      exerciseId: e.id, ...range, restS: prefs.restS ?? user.rest_default, stickyNote: prefs.note,
+      previous: previousSets(user.id, e.id, activeId),
+      suggestion: suggest(user.id, e.id, { ...range, excludeSessionId: activeId ?? undefined, unit: user.weight_unit }),
+      bestE1rmKg: bestE1rm(user.id, e.id, activeId),
+      sets: planSets(user, e.id, activeId, range),
+    };
+  });
+  const activities = listActivities(user.id);
+  const previous: OfflineKit["previousCardio"] = {};
+  for (const a of activities) { const p = previousCardio(user.id, a.id, activeId); if (p) previous[a.id] = p; }
+  return { exercises, activities, kits, previousCardio: previous, restDefault: user.rest_default };
 }
 
 export function addLiftBlock(user: UserRow, sessionId: number, exerciseId: number,
-  o: { setsCount?: number | null; repMin?: number | null; repMax?: number | null; restS?: number | null; targetWeightKg?: number | null; superset?: number | null; notes?: string | null } = {}) {
+  o: { setsCount?: number | null; repMin?: number | null; repMax?: number | null; restS?: number | null; targetWeightKg?: number | null; superset?: number | null; notes?: string | null; sets?: PrevSet[] } = {}) {
   ownSession(user.id, sessionId);
   getExerciseRow(user.id, exerciseId);
   if (o.repMin == null && o.repMax == null) {
-    // keep the rep range you used last time
-    const last = db.prepare(`SELECT b.rep_min, b.rep_max FROM blocks b JOIN sessions se ON se.id = b.session_id
-      WHERE se.user_id = ? AND b.exercise_id = ? AND b.rep_min IS NOT NULL AND se.id != ? ORDER BY se.started_at DESC LIMIT 1`)
-      .get(user.id, exerciseId, sessionId) as { rep_min: number; rep_max: number } | undefined;
+    const last = lastRange(user.id, exerciseId, sessionId);
     if (last) o = { ...o, repMin: last.rep_min, repMax: last.rep_max };
   }
   const info = db.prepare(`INSERT INTO blocks (session_id, kind, position, superset, exercise_id, rep_min, rep_max, rest_s, notes)
     VALUES (?, 'lift', ?, ?, ?, ?, ?, ?, ?)`).run(sessionId, nextPosition(sessionId), o.superset ?? null, exerciseId,
     o.repMin ?? null, o.repMax ?? null, o.restS ?? null, o.notes ?? null);
   const blockId = Number(info.lastInsertRowid);
-  seedSets(user, blockId, exerciseId, sessionId, { count: o.setsCount, repMin: o.repMin, repMax: o.repMax, targetWeightKg: o.targetWeightKg });
+  insertSets(blockId, o.sets ?? planSets(user, exerciseId, sessionId, { count: o.setsCount, repMin: o.repMin, repMax: o.repMax, targetWeightKg: o.targetWeightKg }));
   return blockId;
 }
 
@@ -303,7 +345,7 @@ export function addSet(userId: number, blockId: number, kind: SetKind = "normal"
   return Number(info.lastInsertRowid);
 }
 
-export function updateSet(userId: number, setId: number, p: Partial<{ kind: SetKind; weightKg: number | null; reps: number | null; durationS: number | null; rpe: number | null; done: boolean }>) {
+export function updateSet(userId: number, setId: number, p: Partial<{ kind: SetKind; weightKg: number | null; reps: number | null; durationS: number | null; rpe: number | null; done: boolean }>, at = nowIso()) {
   const s = ownSet(userId, setId);
   const kind = p.kind ?? s.kind;
   if (!["normal", "warmup", "drop", "failure"].includes(kind)) throw bad("Invalid set type");
@@ -315,7 +357,7 @@ export function updateSet(userId: number, setId: number, p: Partial<{ kind: SetK
     p.durationS !== undefined ? p.durationS : s.duration_s,
     p.rpe !== undefined ? p.rpe : s.rpe,
     done,
-    done ? (s.done_at ?? nowIso()) : null,
+    done ? (s.done_at ?? at) : null,
     setId,
   );
 }
@@ -346,7 +388,7 @@ export function moveBlock(userId: number, blockId: number, dir: "up" | "down") {
 }
 
 /** Link this block with the next one into a superset (or unlink it). */
-export function toggleSuperset(userId: number, blockId: number) {
+export function toggleSuperset(userId: number, blockId: number, newGroup = Date.now() % 1_000_000) {
   const b = ownBlock(userId, blockId);
   const blocks = db.prepare("SELECT id, kind, superset FROM blocks WHERE session_id = ? ORDER BY position, id").all(b.session_id) as { id: number; kind: string; superset: number | null }[];
   const i = blocks.findIndex(x => x.id === blockId);
@@ -354,20 +396,19 @@ export function toggleSuperset(userId: number, blockId: number) {
   if (b.superset != null && next?.superset === b.superset) {
     // unlink from the next block: everything after this point gets a new group (or none)
     const tail = blocks.slice(i + 1).filter(x => x.superset === b.superset);
-    const newGroup = tail.length > 1 ? Date.now() % 1_000_000 : null;
-    for (const t of tail) db.prepare("UPDATE blocks SET superset = ? WHERE id = ?").run(newGroup, t.id);
+    for (const t of tail) db.prepare("UPDATE blocks SET superset = ? WHERE id = ?").run(tail.length > 1 ? newGroup : null, t.id);
     const head = blocks.slice(0, i + 1).filter(x => x.superset === b.superset);
     if (head.length < 2) for (const h of head) db.prepare("UPDATE blocks SET superset = NULL WHERE id = ?").run(h.id);
     return;
   }
   if (!next || next.kind !== "lift" || b.kind !== "lift") throw bad("Add another exercise below to superset with");
-  const group = b.superset ?? next.superset ?? (Date.now() % 1_000_000);
+  const group = b.superset ?? next.superset ?? newGroup;
   const oldNext = next.superset;
   db.prepare("UPDATE blocks SET superset = ? WHERE id IN (?, ?)").run(group, blockId, next.id);
   if (oldNext != null && oldNext !== group) db.prepare("UPDATE blocks SET superset = ? WHERE session_id = ? AND superset = ?").run(group, b.session_id, oldNext);
 }
 
-export function updateBlock(user: UserRow, blockId: number, p: { restS?: number | null; notes?: string | null; repMin?: number | null; repMax?: number | null; exerciseId?: number; saveRestDefault?: boolean }) {
+export function updateBlock(user: UserRow, blockId: number, p: { restS?: number | null; notes?: string | null; repMin?: number | null; repMax?: number | null; exerciseId?: number; saveRestDefault?: boolean; sets?: PrevSet[] }) {
   const b = ownBlock(user.id, blockId);
   if (p.exerciseId !== undefined && p.exerciseId !== b.exercise_id) {
     // swap exercise: reset sets from the new exercise's history
@@ -375,7 +416,7 @@ export function updateBlock(user: UserRow, blockId: number, p: { restS?: number 
     const count = (db.prepare("SELECT COUNT(*) c FROM sets WHERE block_id = ? AND kind != 'warmup'").get(blockId) as { c: number }).c;
     db.prepare("DELETE FROM sets WHERE block_id = ?").run(blockId);
     db.prepare("UPDATE blocks SET exercise_id = ?, rest_s = NULL WHERE id = ?").run(p.exerciseId, blockId);
-    seedSets(user, blockId, p.exerciseId, b.session_id, { count: count || 3, repMin: b.rep_min, repMax: b.rep_max });
+    insertSets(blockId, p.sets ?? planSets(user, p.exerciseId, b.session_id, { count: count || 3, repMin: b.rep_min, repMax: b.rep_max }));
   }
   if (p.restS !== undefined) {
     db.prepare("UPDATE blocks SET rest_s = ? WHERE id = ?").run(p.restS, blockId);
@@ -419,12 +460,12 @@ export function updateCardio(userId: number, blockId: number, p: Partial<CardioD
     .run(blockId, n.durationS, n.distanceM, n.elevationM, n.avgHr, n.calories, n.route ? JSON.stringify(n.route) : null, n.done ? 1 : 0);
 }
 
-export function pauseSession(userId: number, id: number, pause: boolean) {
+export function pauseSession(userId: number, id: number, pause: boolean, at = nowIso()) {
   const s = ownSession(userId, id);
   if (s.ended_at) throw bad("Workout already finished");
-  if (pause && !s.paused_at) db.prepare("UPDATE sessions SET paused_at = ? WHERE id = ?").run(nowIso(), id);
+  if (pause && !s.paused_at) db.prepare("UPDATE sessions SET paused_at = ? WHERE id = ?").run(at, id);
   if (!pause && s.paused_at) {
-    const add = Math.round((Date.now() - Date.parse(s.paused_at)) / 1000);
+    const add = Math.max(0, Math.round((Date.parse(at) - Date.parse(s.paused_at)) / 1000));
     db.prepare("UPDATE sessions SET paused_at = NULL, paused_s = paused_s + ? WHERE id = ?").run(add, id);
   }
 }
@@ -501,11 +542,18 @@ function cardioRecordsIn(userId: number, sessionId: number, startedAt: string): 
   return hits;
 }
 
-export function finishSession(user: UserRow, id: number) {
+/** What the finish screen shows. */
+export function finishedSummary(userId: number, id: number) {
+  const s = ownSession(userId, id);
+  const summary = listSessions(userId, { from: s.started_at }).find(x => x.id === id)!;
+  return { summary, records: recordsIn(userId, id) };
+}
+
+export function finishSession(user: UserRow, id: number, at = nowIso()) {
   const s = ownSession(user.id, id);
   if (s.ended_at) throw bad("Already finished");
   return db.transaction(() => {
-    if (s.paused_at) pauseSession(user.id, id, false);
+    if (s.paused_at) pauseSession(user.id, id, false, at);
     // Drop unfinished sets / cardio and any blocks left empty, like Strong.
     db.prepare("DELETE FROM sets WHERE done = 0 AND block_id IN (SELECT id FROM blocks WHERE session_id = ?)").run(id);
     db.prepare(`DELETE FROM blocks WHERE session_id = ? AND (
@@ -513,9 +561,8 @@ export function finishSession(user: UserRow, id: number) {
       (kind = 'cardio' AND NOT EXISTS (SELECT 1 FROM cardio WHERE block_id = blocks.id AND done = 1)))`).run(id);
     const remaining = (db.prepare("SELECT COUNT(*) c FROM blocks WHERE session_id = ?").get(id) as { c: number }).c;
     if (!remaining) throw bad("Nothing logged yet — complete at least one set or cardio entry, or discard the workout");
-    db.prepare("UPDATE sessions SET ended_at = ? WHERE id = ?").run(nowIso(), id);
-    const summary = listSessions(user.id, { finishedOnly: true }).find(x => x.id === id)!;
-    return { summary, records: recordsIn(user.id, id) };
+    db.prepare("UPDATE sessions SET ended_at = ? WHERE id = ?").run(at, id);
+    return finishedSummary(user.id, id);
   })();
 }
 

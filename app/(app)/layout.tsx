@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import Icon from "@/app/components/Icon";
 import { MeContext, type Me } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
+import OfflineBar from "@/app/components/OfflineBar";
+import { clearPhone, flushAll, localActive, pendingCount, prune, savedMe, saveMe, setUser, usePending, useSyncLoop } from "@/lib/offline";
+import { useReachable } from "@/lib/net";
 
 const NAV = [
   { href: "/", label: "Today", icon: "today" },
@@ -35,12 +38,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { data: me, reload } = useApi<Me>("/api/me");
-  const { data: active, reload: reloadActive } = useApi<{ session: { id: number; name: string } | null }>("/api/sessions/active");
+  const { data: me, error, reload } = useApi<Me>("/api/me", () => savedMe<Me>());
+  const { data: serverActive, reload: reloadActive } = useApi<{ session: { id: number; name: string } | null }>("/api/sessions/active");
+  const online = useReachable();
+  const pending = usePending();
+  useSyncLoop();
+  if (me) setUser(me.id);
+  // With no connection, the server's last answer and the phone's own copy say what's in progress.
+  const session = localActive(online ? serverActive?.session : serverActive?.session ?? undefined) ?? null;
+
+  useEffect(() => { if (me) saveMe(me); }, [me]);
+  useEffect(() => { if (me && online && serverActive) prune(serverActive.session?.id ?? null); }, [me, online, serverActive]);
+  useEffect(() => { if (online && !pending.count) reloadActive(); }, [online, pending.count, reloadActive]);
 
   useEffect(() => { setOpen(false); reloadActive(); }, [path, reloadActive]);
 
   async function logout() {
+    await flushAll();
+    const n = pendingCount();
+    if (n && !confirm(`${n} workout ${n === 1 ? "change is" : "changes are"} only on this phone and will be lost if you sign out now. Sign out anyway?`)) return;
     // Stop this device getting rest notifications after signing out.
     try {
       const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
@@ -50,24 +66,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
     } catch { /* Signing out matters more than this cleanup. */ }
     await api("/api/logout", { method: "POST" });
+    clearPhone();
     // Full navigation so the router drops its cached signed-in pages.
     window.location.replace("/login");
   }
 
   async function goWorkout() {
-    if (active?.session) return router.push(`/session/${active.session.id}`);
-    const s = await api<{ id: number }>("/api/sessions", { body: {} });
-    router.push(`/session/${s.id}`);
+    if (session) return router.push(`/session/${session.id}`);
+    try {
+      await flushAll(); // a workout finished offline has to end before the next one can start
+      const s = await api<{ id: number }>("/api/sessions", { body: {} });
+      router.push(`/session/${s.id}`);
+    } catch (e) { alert(online ? (e as Error).message : "Starting a new workout needs a connection."); }
   }
 
-  if (!me) return <div className="loading" style={{ minHeight: "100vh" }}>Loading…</div>;
+  if (!me) return <div className="loading" style={{ minHeight: "100vh" }}>{error ?? "Loading…"}</div>;
 
   const inSession = path.startsWith("/session/");
   const nav = me.isAdmin ? [...NAV, { href: "/admin", label: "Admin", icon: "admin" }] : NAV;
 
   return (
     <MeContext.Provider value={{ me, reloadMe: reload }}>
-      <div className="dashboard-root">
+      <div className={`dashboard-root ${!online || pending.slow ? "has-offbar" : ""}`}>
+        <OfflineBar count={pending.count} slow={pending.slow} storageFull={pending.storageFull} />
 
         {open && <div className="dash-backdrop" onClick={() => setOpen(false)} />}
 
@@ -78,8 +99,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <nav className="sidebar-nav">
             <button className="sidebar-start" onClick={goWorkout}>
-              <Icon name={active?.session ? "play" : "plus"} />
-              {active?.session ? "Resume workout" : "Start workout"}
+              <Icon name={session ? "play" : "plus"} />
+              {session ? "Resume workout" : "Start workout"}
             </button>
             {nav.map(n => (
               <Link key={n.href} href={n.href} className={`sidebar-item ${isActive(path, n.href) ? "active" : ""}`}>
@@ -95,10 +116,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </aside>
 
         <main className={`dashboard-main ${inSession ? "in-session" : "has-tabbar"}`}>
-          {active?.session && !inSession && (
-            <Link href={`/session/${active.session.id}`} className="active-banner">
+          {session && !inSession && (
+            <Link href={`/session/${session.id}`} className="active-banner">
               <span className="active-dot" />
-              <span>Workout in progress — <b>{active.session.name}</b></span>
+              <span>Workout in progress — <b>{session.name}</b></span>
               <Icon name="chevron" />
             </Link>
           )}
@@ -109,8 +130,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <nav className="tabbar">
             {TABS.map(t => t.href === "__workout" ? (
               <button key={t.href} className="tabbar-item tabbar-main" onClick={goWorkout}>
-                <Icon name={active?.session ? "play" : t.icon} size={22} />
-                <span>{active?.session ? "Resume" : "Workout"}</span>
+                <Icon name={session ? "play" : t.icon} size={22} />
+                <span>{session ? "Resume" : "Workout"}</span>
               </button>
             ) : (
               <Link key={t.href} href={t.href} className={`tabbar-item ${isActive(path, t.href) ? "active" : ""}`}>

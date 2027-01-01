@@ -315,3 +315,20 @@ ALTER TABLE users ADD COLUMN amethyst_id TEXT;
 ALTER TABLE users ADD COLUMN role_at INTEGER NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX users_amethyst_id ON users(amethyst_id) WHERE amethyst_id IS NOT NULL;
 `;
+
+// 10: changes made on a phone with no connection. sync_ops holds the ones already applied, so sending one twice
+// does nothing; sync_ids says which real row a made-up (negative) id turned into.
+export const SCHEMA_V10 = `
+CREATE TABLE IF NOT EXISTS sync_ops (
+  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  op_key     TEXT    NOT NULL,
+  PRIMARY KEY (session_id, op_key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_ids (
+  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL,
+  tmp        INTEGER NOT NULL,
+  id         INTEGER NOT NULL,
+  PRIMARY KEY (session_id, kind, tmp)
+) WITHOUT ROWID;
+`;
