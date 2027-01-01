@@ -5,9 +5,9 @@ import { useState } from "react";
 import Modal from "@/app/components/Modal";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
-import { petById, type PetsDTO } from "@/lib/pets";
+import type { PetsDTO } from "@/lib/pets";
 import Egg from "./Egg";
-import PetSprite from "./PetSprite";
+import PetSprite, { EggSprite } from "./PetSprite";
 
 /** Your pet on the home page, and any egg that's waiting. */
 export default function HomePet() {
@@ -24,17 +24,17 @@ export default function HomePet() {
     else reloadMe();
   }
 
-  if (!buddy && !p.eggs && p.count) return null; // they chose to have no buddy
+  if (!buddy && (p.count ? !p.eggs : !p.ready)) return null; // they chose to have no buddy, or there are no pets yet
   return (
     <div className="home-pet">
       {buddy && (
         <Link href="/pets" className="home-pet-buddy">
-          <PetSprite id={buddy.species} shiny={buddy.shiny} size={72} className="pet-bob" />
-          <span><b>{buddy.nickname ?? petById(buddy.species)!.name}</b><small>{petById(buddy.species)!.blurb}</small></span>
+          <PetSprite look={buddy.look} shiny={buddy.shiny} size={72} live />
+          <span><b>{buddy.nickname ?? buddy.look.name}</b><small>{buddy.next ? `${buddy.next.need - buddy.next.done} more ${buddy.next.need - buddy.next.done === 1 ? "workout" : "workouts"} until it evolves` : buddy.look.blurb}</small></span>
         </Link>
       )}
-      {!buddy && !p.count && <Link href="/pets" className="home-pet-buddy"><PetSprite id="egg" size={56} /><span><b>Pick your first pet</b><small>Then earn eggs by working out</small></span></Link>}
-      {p.eggs > 0 && <button className="btn-primary btn-sm" onClick={openFirst}>{p.eggs === 1 ? "Open your egg" : `Open an egg (${p.eggs})`}</button>}
+      {!buddy && !p.count && <Link href="/pets" className="home-pet-buddy"><EggSprite size={56} /><span><b>Open your first egg</b><small>Then earn more by working out</small></span></Link>}
+      {p.eggs > 0 && p.count > 0 && <button className="btn-primary btn-sm" onClick={openFirst}>{p.eggs === 1 ? "Open your egg" : `Open an egg (${p.eggs})`}</button>}
       {rollId != null && (
         <Modal title="Your egg" onClose={close} footer={<button className="btn-secondary btn-full" onClick={close}>Close</button>}>
           <Egg rollId={rollId} />

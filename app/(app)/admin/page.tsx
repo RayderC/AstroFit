@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import BackupsCard from "@/app/components/BackupsCard";
 import GeminiSetup from "@/app/components/GeminiSetup";
@@ -80,7 +81,7 @@ export default function AdminPage() {
       </div>
       <PetsSwitch />
       <SsoSetup appName="AstroFit" />
-      <BackupsCard appName="AstroFit" what="every workout, routine, food and body entry" />
+      <BackupsCard appName="AstroFit" what="every workout, routine, food and body entry, and your pets" />
       {creating && <CreateUser onClose={() => setCreating(false)} onDone={() => { setCreating(false); reload(); }} />}
       {editingUser && <EditUser user={editingUser} self={editingUser.id === me.id} onClose={() => setEditingUser(null)} onDone={() => { setEditingUser(null); act(async () => {}); }} />}
     </div>
@@ -100,6 +101,10 @@ function PetsSwitch() {
       <div className="settings-row">
         <div><div className="settings-label">Pets for everyone</div><div className="settings-hint">Off hides pets for the whole site. Collections are kept. Each person can also turn theirs off in Settings.</div></div>
         <div className="seg">{[true, false].map(v => <button key={String(v)} className={data.on === v ? "on" : ""} onClick={() => set(v)}>{v ? "On" : "Off"}</button>)}</div>
+      </div>
+      <div className="settings-row">
+        <div><div className="settings-label">Pet editor</div><div className="settings-hint">Make pets and their evolutions, choose which sets can hatch, and share the pet file.</div></div>
+        <Link href="/admin/pets" className="btn-secondary btn-sm"><Icon name="edit" size={13} /> Open</Link>
       </div>
     </div>
   );

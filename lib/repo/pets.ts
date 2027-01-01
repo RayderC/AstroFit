@@ -4,8 +4,9 @@ import { bad, notFound, type UserRow } from "../api";
 import { getSetting } from "../settings";
 import { localDay, safeTz } from "../tz";
 import {
-  BOOST_COST, NICKNAME_MAX, odds, petById, pickSpecies, RARITIES, STARTERS, type Effort, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO,
+  BOOST_COST, hatchable, NICKNAME_MAX, odds, pickPet, RARITIES, type Effort, type Evolved, type Look, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO, type PetSpecies,
 } from "../pets";
+import { library, petById } from "../petFile";
 import { recordsIn } from "./sessions";
 
 const MIN_SETS = 4, MIN_CARDIO_S = 600;
@@ -75,7 +76,7 @@ export function effort(userId: number, sessionId: number): Effort | null {
 
 // ── Eggs ──
 
-type Roll = { id: number; chance: number; won: number; species: string | null; opened_at: string | null };
+type Roll = { id: number; chance: number; won: number; species: string | null; opened_at: string | null; evolved: string | null; evolved_level: number | null };
 
 /**
  * One chance a day, for the first workout big enough to count. The day is the one it ended on where the person is.
@@ -92,12 +93,24 @@ export function rollFor(user: UserRow, sessionId: number, tz: string | null | un
     if (db.prepare("SELECT 1 FROM pet_rolls WHERE user_id = ? AND (day = ? OR session_id = ?)").get(user.id, day, sessionId)) return;
     const boost = !!(db.prepare("SELECT pet_boost FROM users WHERE id = ?").get(user.id) as { pet_boost: number }).pet_boost;
     const { chance, luck } = odds(e, boost);
-    const won = rng() < chance;
-    const species = won ? pickSpecies(luck, rng(), rng()).id : null;
-    db.prepare("INSERT INTO pet_rolls (user_id, session_id, day, chance, won, species, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(user.id, sessionId, day, chance, won ? 1 : 0, species, nowIso());
-    if (boost) db.prepare("UPDATE users SET pet_boost = 0 WHERE id = ?").run(user.id);
+    const pool = hatchable(library());
+    const won = pool.length > 0 && rng() < chance;
+    const species = won ? pickPet(pool, luck, rng(), rng())!.id : null;
+    const evolved = growBuddy(user.id);
+    db.prepare("INSERT INTO pet_rolls (user_id, session_id, day, chance, won, species, evolved, evolved_level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(user.id, sessionId, day, pool.length ? chance : 0, won ? 1 : 0, species, evolved?.id ?? null, evolved?.level ?? null, nowIso());
+    if (boost && pool.length) db.prepare("UPDATE users SET pet_boost = 0 WHERE id = ?").run(user.id);
   })();
+}
+
+/** The day's workout counts toward the buddy's next form. Returns what it became, if it got there. */
+function growBuddy(userId: number): { id: string; level: number } | null {
+  const r = db.prepare("SELECT p.* FROM users u JOIN pets p ON p.user_id = u.id AND p.species = u.pet_buddy WHERE u.id = ?").get(userId) as PetRow | undefined;
+  const p = petById(r?.species);
+  if (!r || !p || r.level >= p.forms.length) return null;
+  const done = r.buddy_workouts + 1, up = done >= p.forms[r.level - 1].workouts;
+  db.prepare("UPDATE pets SET level = ?, buddy_workouts = ? WHERE user_id = ? AND species = ?").run(r.level + (up ? 1 : 0), up ? 0 : done, userId, p.id);
+  return up ? { id: p.id, level: r.level + 1 } : null;
 }
 
 /** Never gets in the way of saving a workout. */
@@ -116,7 +129,14 @@ export function rollIfRecent(user: UserRow, sessionId: number, tz: string | null
 export function petResult(user: UserRow, sessionId: number): PetResult | null {
   if (!petsOn(user)) return null;
   const r = db.prepare("SELECT * FROM pet_rolls WHERE session_id = ? AND user_id = ?").get(sessionId, user.id) as Roll | undefined;
-  if (r) return r.won ? { state: "egg", rollId: r.id, opened: !!r.opened_at } : { state: "none", chance: r.chance };
+  if (r) {
+    const p = petById(r.evolved), look = p && r.evolved_level ? p.forms[r.evolved_level - 1] : undefined;
+    const row = p && db.prepare("SELECT * FROM pets WHERE user_id = ? AND species = ?").get(user.id, p.id) as PetRow | undefined;
+    const evolved: { evolved?: Evolved } = p && look && row
+      ? { evolved: { from: row.nickname ?? p.forms[r.evolved_level! - 2].name, rarity: p.rarity, look: lookOf(look), level: r.evolved_level!, shiny: !!row.owns_shiny && !!row.show_shiny } } : {};
+    if (r.won) return { state: "egg", rollId: r.id, opened: !!r.opened_at, ...evolved };
+    return r.chance ? { state: "none", chance: r.chance, ...evolved } : { state: "empty", ...evolved };
+  }
   return { state: effort(user.id, sessionId) ? "used" : "small" };
 }
 
@@ -124,30 +144,45 @@ export function petResult(user: UserRow, sessionId: number): PetResult | null {
 export function openEgg(userId: number, rollId: number): OpenedEgg {
   return db.transaction(() => {
     const r = db.prepare("SELECT * FROM pet_rolls WHERE id = ? AND user_id = ? AND won = 1").get(rollId, userId) as (Roll & { points: number | null }) | undefined;
-    const p = r?.species ? petById(r.species) : undefined;
-    if (!r || !p) throw notFound("Egg not found");
-    if (r.opened_at) return { species: p.id, duplicate: r.points != null, points: r.points ?? 0 };
+    if (!r) throw notFound("Egg not found");
+    // The pet may have been deleted while the egg waited. Then something else is in there.
+    const p = petById(r.species) ?? (r.opened_at ? null : pickPet(hatchable(library()), 0, random(), random()));
+    if (!p) throw r.opened_at ? notFound("That pet isn't around any more") : bad("There are no pets to hatch yet. Your egg will wait");
+    if (r.opened_at) return { ...hatched(p), duplicate: r.points != null, points: r.points ?? 0 };
     const isNew = addPet(userId, p.id, "workout");
     const points = isNew ? null : RARITIES[p.rarity].dup;
     if (points) db.prepare("UPDATE users SET pet_points = pet_points + ? WHERE id = ?").run(points, userId);
-    db.prepare("UPDATE pet_rolls SET opened_at = ?, points = ? WHERE id = ?").run(nowIso(), points, rollId);
-    return { species: p.id, duplicate: !isNew, points: points ?? 0 };
+    db.prepare("UPDATE pet_rolls SET opened_at = ?, points = ?, species = ? WHERE id = ?").run(nowIso(), points, p.id, rollId);
+    return { ...hatched(p), duplicate: !isNew, points: points ?? 0 };
   })();
 }
 
 // ── The collection ──
 
-type PetRow = { species: string; nickname: string | null; owns_shiny: number; show_shiny: number; got_at: string };
+type PetRow = { species: string; nickname: string | null; owns_shiny: number; show_shiny: number; got_at: string; level: number; buddy_workouts: number };
+
+const lookOf = ({ name, blurb, art, shiny, motion }: Look): Look => ({ name, blurb, art, shiny, motion });
+/** Eggs only ever give level 1. */
+const hatched = (p: PetSpecies) => ({ species: p.id, rarity: p.rarity, look: lookOf(p.forms[0]) });
 
 /** False if they already had one. The first pet becomes the buddy. */
 function addPet(userId: number, species: string, source: string) {
   const isNew = db.prepare("INSERT INTO pets (user_id, species, source, got_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(userId, species, source, nowIso()).changes > 0;
-  if (isNew) db.prepare("UPDATE users SET pet_buddy = ? WHERE id = ? AND pet_buddy IS NULL AND (SELECT COUNT(*) FROM pets WHERE user_id = ?) = 1").run(species, userId, userId);
+  if (isNew && petsOf(userId).length === 1) db.prepare("UPDATE users SET pet_buddy = ? WHERE id = ?").run(species, userId);
   return isNew;
 }
 
-const toPet = (r: PetRow): PetDTO => ({ species: r.species, nickname: r.nickname, shiny: !!r.owns_shiny && !!r.show_shiny, ownsShiny: !!r.owns_shiny, gotAt: r.got_at });
-const petsOf = (userId: number) => (db.prepare("SELECT * FROM pets WHERE user_id = ? ORDER BY got_at, species").all(userId) as PetRow[]).filter(r => petById(r.species)).map(toPet);
+/** Null for a pet the admin deleted. Its row stays, so it's back if the pet is. */
+function toPet(r: PetRow): PetDTO | null {
+  const p = petById(r.species);
+  if (!p) return null;
+  const levels = p.forms.length, level = Math.min(r.level, levels), f = p.forms[level - 1];
+  return {
+    species: r.species, rarity: p.rarity, look: lookOf(f), nickname: r.nickname, shiny: !!r.owns_shiny && !!r.show_shiny, ownsShiny: !!r.owns_shiny, gotAt: r.got_at,
+    level, levels, next: level < levels ? { done: Math.min(r.buddy_workouts, f.workouts - 1), need: f.workouts } : null,
+  };
+}
+const petsOf = (userId: number) => (db.prepare("SELECT * FROM pets WHERE user_id = ? ORDER BY got_at, species").all(userId) as PetRow[]).map(toPet).filter(p => p !== null);
 
 function own(userId: number, species: unknown) {
   const r = db.prepare("SELECT * FROM pets WHERE user_id = ? AND species = ?").get(userId, String(species)) as PetRow | undefined;
@@ -168,6 +203,7 @@ export function getPets(user: UserRow): PetsDTO {
     eggs: db.prepare("SELECT id, day FROM pet_rolls WHERE user_id = ? AND won = 1 AND opened_at IS NULL ORDER BY day").all(user.id) as PetsDTO["eggs"],
     others: db.prepare(`SELECT u.id, u.username, COUNT(p.species) count FROM users u JOIN pets p ON p.user_id = u.id
       WHERE u.id != ? AND u.disabled = 0 AND u.pets_on = 1 GROUP BY u.id ORDER BY count DESC, u.username`).all(user.id) as PetsDTO["others"],
+    library: library(),
   };
 }
 
@@ -184,27 +220,33 @@ export function petStatus(user: UserRow) {
   const r = user.pet_buddy ? db.prepare("SELECT * FROM pets WHERE user_id = ? AND species = ?").get(user.id, user.pet_buddy) as PetRow | undefined : undefined;
   const n = (sql: string) => (db.prepare(sql).get(user.id) as { c: number }).c;
   return {
-    buddy: r && petById(r.species) ? toPet(r) : null,
+    buddy: r ? toPet(r) : null,
     eggs: n("SELECT COUNT(*) c FROM pet_rolls WHERE user_id = ? AND won = 1 AND opened_at IS NULL"),
-    count: n("SELECT COUNT(*) c FROM pets WHERE user_id = ?"),
+    count: petsOf(user.id).length,
+    /** Nothing can hatch until the admin has made a pet. */
+    ready: hatchable(library()).length > 0,
   };
 }
 
-export function petAction(user: UserRow, b: { action?: unknown; species?: unknown; rollId?: unknown; nickname?: unknown; on?: unknown }): OpenedEgg | void {
+export function petAction(user: UserRow, b: { action?: unknown; species?: unknown; rollId?: unknown; nickname?: unknown; on?: unknown }, rng: () => number = random): OpenedEgg | void {
   if (!petsOn(user)) throw bad("Pets are turned off");
   return db.transaction((): OpenedEgg | void => {
     switch (b.action) {
       case "starter": {
-        if (!STARTERS.includes(String(b.species))) throw bad("Pick one of the three starters");
-        if (db.prepare("SELECT 1 FROM pets WHERE user_id = ? AND source = 'starter'").get(user.id)) throw bad("You already picked your starter");
-        if (!addPet(user.id, String(b.species), "starter")) throw bad("You already have that one. Pick another");
-        db.prepare("UPDATE users SET pet_buddy = ? WHERE id = ?").run(String(b.species), user.id);
-        return;
+        // The free first egg. Asking again gives the same answer, in case the first one got lost.
+        const rows = db.prepare("SELECT species, source FROM pets WHERE user_id = ?").all(user.id) as { species: string; source: string }[];
+        const mine = rows.filter(x => petById(x.species)), had = mine.find(x => x.source === "starter");
+        if (had) return { ...hatched(petById(had.species)!), duplicate: false, points: 0 };
+        if (mine.length) throw bad("You already have your first pet");
+        const p = pickPet(hatchable(library()), 0, rng(), rng());
+        if (!p) throw bad("There are no pets to hatch yet");
+        addPet(user.id, p.id, "starter");
+        return { ...hatched(p), duplicate: false, points: 0 };
       }
       case "open": return openEgg(user.id, Number(b.rollId) || 0);
       case "buy": {
-        const p = petById(String(b.species));
-        if (!p) throw bad("Unknown pet");
+        const p = hatchable(library()).find(x => x.id === b.species);
+        if (!p) throw bad("You can't get that pet right now");
         if (!addPet(user.id, p.id, "points")) throw bad("You already have that pet");
         return spend(user.id, RARITIES[p.rarity].cost);
       }

@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activity, addUser, db, exercise, pastLift } from "./helpers.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { activity, addUser, db, DIR, exercise, pastLift } from "./helpers.mjs";
 
 const pets = await import("../lib/pets.ts");
-const { ART } = await import("../lib/petArt.ts");
+const f = await import("../lib/petFile.ts");
 const w = await import("../lib/repo/sessions.ts");
 const r = await import("../lib/repo/pets.ts");
 const { syncSession } = await import("../lib/repo/sync.ts");
@@ -17,22 +19,129 @@ const someone = () => addUser(`petty${++n}`);
 const fresh = u => db.prepare("SELECT * FROM users WHERE id = ?").get(u.id);
 const rolls = u => db.prepare("SELECT * FROM pet_rolls WHERE user_id = ? ORDER BY id").all(u.id);
 const sets = (k, kg, reps = 10) => Array.from({ length: k }, () => [kg, reps]);
+// The smallest PNG there is, with a different ending each time so every picture is its own.
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const pic = x => ({ src: "data:image/png;base64," + Buffer.concat([Buffer.from(PNG, "base64"), Buffer.from(String(x))]).toString("base64"), pixel: true });
+const form = (name, workouts) => ({ name, blurb: "", art: pic(name), shiny: null, motion: null, workouts });
+const sets1 = [{ id: "one", name: "One", on: true }, { id: "two", name: "Two", on: true }];
+const FILE = { app: "astrofit-pets", version: 1, sets: sets1, pets: [
+  { id: "blobbit", set: "one", rarity: "common", forms: [form("Blobbit", 2), form("Blobbor", 1), form("Blobbking")] },
+  { id: "moonmoth", set: "one", rarity: "common", forms: [form("Moonmoth")] },
+  { id: "nebkit", set: "one", rarity: "uncommon", forms: [form("Nebkit")] },
+  { id: "rocko", set: "one", rarity: "rare", forms: [form("Rocko")] },
+  { id: "wisp", set: "one", rarity: "epic", forms: [form("Wisp")] },
+  { id: "galaxadon", set: "two", rarity: "legendary", forms: [form("Galaxadon")] },
+] };
+f.importPets(FILE);
+const pool = () => pets.hatchable(f.library());
+const opened = o => ({ species: o.species, duplicate: o.duplicate, points: o.points });
+
 /** A fixed list of "random" numbers. */
 const rng = (...a) => () => a.shift();
 const give = (u, points) => db.prepare("UPDATE users SET pet_points = ? WHERE id = ?").run(points, u.id);
 
-test("40 pets, each with art, colors and its own name", () => {
-  assert.equal(pets.PETS.length, 40);
-  assert.equal(new Set(pets.PETS.map(p => p.name)).size, 40);
-  for (const p of pets.PETS) {
-    const rows = ART[p.id]?.split("/");
-    assert.ok(rows && rows.length <= 16, p.id);
-    for (const row of rows) assert.match(row, /^([#+\-*oxm.]{8}|[#+\-*oxm.]{16})$/, p.id);
-    for (const c of [...p.colors, ...p.shiny]) assert.match(c, /^#[0-9a-f]{6}$/, p.id);
-    assert.notDeepEqual(p.colors, p.shiny);
-  }
-  for (const s of pets.STARTERS) assert.ok(pets.petById(s));
-  assert.equal(Object.keys(ART).length, 41); // and the egg
+test("the pet file: one readable file, checked before it's used", () => {
+  const p = path.join(DIR, "pets", "pets.json");
+  const disk = JSON.parse(fs.readFileSync(p, "utf8"));
+  assert.deepEqual([disk.app, disk.pets.length, disk.pets[0].forms[0].art.src], ["astrofit-pets", 6, FILE.pets[0].forms[0].art.src]);
+  assert.match(f.library().pets[0].forms[0].art.src, /^\/api\/pets\/art\/[0-9a-f]{32}$/);
+  assert.equal(f.petImage(f.library().pets[0].forms[0].art.src.split("/").pop()).type, "image/png");
+  assert.deepEqual(f.importPets(JSON.parse(f.petFileText())), { added: 0, updated: 6 }); // a shared copy changes nothing
+  assert.deepEqual(JSON.parse(f.petFileText()), disk);
+  const broken = change => { const x = structuredClone(FILE); change(x); return () => f.importPets(x); };
+  for (const change of [x => { x.app = "other"; }, x => { x.pets[0].forms = []; }, x => { x.pets[0].set = "none"; }, x => { x.pets[0].rarity = "constructor"; },
+    x => { x.pets[0].forms[0].workouts = 0; }, x => { x.pets[1].id = "blobbit"; }, x => { x.version = 2; },
+    x => { x.pets[0].forms[0].art.src = "data:image/png;base64," + Buffer.from("<svg onload=alert(1)>").toString("base64"); },
+    x => { x.pets[0].forms[0].art.src = "https://example.com/a.png"; }]) refused(broken(change));
+  // Edited by hand: picked up as it is. Damaged: the last good pets stay, and nothing is saved over it.
+  const good = fs.readFileSync(p, "utf8");
+  fs.writeFileSync(p, good.replace('"Rocko"', '"Rockso"'));
+  assert.equal(f.petById("rocko").forms[0].name, "Rockso");
+  fs.writeFileSync(p, good.slice(0, 500));
+  assert.equal(f.library().pets.length, 6);
+  assert.ok(f.editorState().error);
+  refused(() => f.saveSet({ name: "New" }));
+  assert.equal(fs.readFileSync(p, "utf8").length, 500);
+  fs.writeFileSync(p, good);
+  assert.equal(f.editorState().error, null);
+});
+
+test("the editor: make, change and delete pets and sets", () => {
+  f.saveSet({ name: "Three" });
+  const set = f.library().sets.at(-1);
+  const id = f.savePet({ set: set.id, rarity: "rare", forms: [{ ...form("Newt", 3), motion: "float" }, { ...form("Newton"), motion: "toString" }] });
+  assert.deepEqual(f.petById(id).forms.map(x => x.motion), ["float", null]);
+  refused(() => f.deleteSet(set.id));
+  // Saved again with links to its pictures, as the editor does.
+  const p = structuredClone(f.petById(id));
+  p.forms[0].name = "Newty";
+  f.savePet(p);
+  assert.deepEqual([f.petById(id).forms[0].name, f.petById(id).forms[0].art.src], ["Newty", p.forms[0].art.src]);
+  refused(() => f.savePet({ ...p, forms: [{ ...p.forms[0], art: { src: "/api/pets/art/nope" } }] }));
+  f.deletePet(id); f.deleteSet(set.id);
+  assert.deepEqual([f.library().sets.length, f.library().pets.length], [2, 6]);
+});
+
+test("only sets that are on can hatch or be bought", () => {
+  const u = someone();
+  give(u, 1500);
+  f.saveSet({ id: "two", on: false });
+  assert.ok(!pool().some(p => p.id === "galaxadon"));
+  assert.equal(pets.pickPet(pool(), 0, 0.999999, 0.5).id, "wisp"); // the rarest there is
+  refused(() => r.petAction(u, { action: "buy", species: "galaxadon" }));
+  f.saveSet({ id: "two", on: true });
+  r.petAction(u, { action: "buy", species: "galaxadon" });
+  f.saveSet({ id: "two", on: false });
+  assert.equal(r.getPets(u).pets.length, 1, "you keep the ones you have");
+  f.saveSet({ id: "two", on: true });
+  assert.equal(pets.pickPet([], 0, 0, 0), null);
+});
+
+test("a buddy evolves after enough workouts, one a day", () => {
+  const u = someone();
+  r.petAction(u, { action: "starter" }, rng(0, 0));
+  const go = d => { const s = pastLift(u, d, bench, sets(4, 50)); r.rollFor(u, s, "UTC", rng(0.99)); return r.petResult(u, s); };
+  const pet = () => { const p = r.getPets(u).pets[0]; return [p.level, p.look.name, p.next]; };
+  assert.deepEqual(pet(), [1, "Blobbit", { done: 0, need: 2 }]);
+  assert.equal(go(9).evolved, undefined);
+  go(9); // the same day again
+  assert.deepEqual(pet(), [1, "Blobbit", { done: 1, need: 2 }]);
+  const e = go(8).evolved;
+  assert.deepEqual([e.from, e.look.name, e.level], ["Blobbit", "Blobbor", 2]);
+  r.petAction(u, { action: "buddy", species: null });
+  go(7);
+  assert.deepEqual(pet(), [2, "Blobbor", { done: 0, need: 1 }]);
+  r.petAction(u, { action: "buddy", species: "blobbit" });
+  go(6); go(5);
+  assert.deepEqual(pet(), [3, "Blobbking", null]);
+  // Another one from an egg is a duplicate, whatever level yours is.
+  const s = pastLift(u, 3, bench, sets(4, 50));
+  r.rollFor(u, s, "UTC", rng(0, 0, 0));
+  assert.deepEqual(opened(r.openEgg(u.id, r.petResult(u, s).rollId)), { species: "blobbit", duplicate: true, points: 10 });
+});
+
+test("deleted pets: hidden, back if the pet is, and eggs that held one still open", () => {
+  const u = someone();
+  const s = pastLift(u, 2, bench, sets(4, 50));
+  r.rollFor(u, s, "UTC", rng(0, 0, 0.9));
+  give(u, 250);
+  r.petAction(u, { action: "buy", species: "rocko" });
+  assert.equal(rolls(u)[0].species, "moonmoth");
+  f.deletePet("moonmoth"); f.deletePet("rocko");
+  assert.deepEqual([r.getPets(u).pets.length, r.petStatus(fresh(u)).buddy], [0, null]);
+  assert.ok(f.petById(r.openEgg(u.id, rolls(u)[0].id).species));
+  f.importPets(FILE);
+  assert.ok(r.getPets(u).pets.some(p => p.species === "rocko"));
+});
+
+test("with no pets there are no eggs, and nothing breaks", () => {
+  const u = someone(), all = f.library().pets.map(p => p.id);
+  all.forEach(f.deletePet);
+  const s = pastLift(u, 2, bench, sets(4, 50));
+  r.rollFor(u, s, "UTC", rng(0, 0, 0));
+  assert.deepEqual([r.petResult(u, s), r.petStatus(fresh(u)).ready], [{ state: "empty" }, false]);
+  refused(() => r.petAction(u, { action: "starter" }));
+  f.importPets(FILE);
 });
 
 test("odds: normal is a coin flip, more work and records help, cardio is lower", () => {
@@ -45,11 +154,13 @@ test("odds: normal is a coin flip, more work and records help, cardio is lower",
   assert.ok(Math.abs(sum(plain) - 1) < 1e-9 && Math.abs(sum(lucky) - 1) < 1e-9);
   assert.ok(Math.abs(plain.legendary - 0.01) < 1e-9);
   assert.ok(lucky.legendary > 2 * plain.legendary && lucky.common < plain.common);
+  const some = pets.rarityOdds(0, ["common", "legendary"]);
+  assert.ok(Math.abs(some.common - 55 / 56) < 1e-9 && some.rare === 0);
   // Counting a lot of eggs gives the same shares.
   const seen = {};
-  for (let i = 0; i < 20000; i++) { const s = pets.pickSpecies(0, Math.random(), Math.random()); seen[s.rarity] = (seen[s.rarity] ?? 0) + 1; seen[s.id] = 1; }
+  for (let i = 0; i < 20000; i++) { const s = pets.pickPet(pool(), 0, Math.random(), Math.random()); seen[s.rarity] = (seen[s.rarity] ?? 0) + 1; seen[s.id] = 1; }
   assert.ok(Math.abs(seen.common / 20000 - 0.55) < 0.02 && Math.abs(seen.rare / 20000 - 0.12) < 0.02);
-  assert.equal(pets.pickSpecies(0, 0.999999, 0.999999).rarity, "legendary");
+  assert.equal(pets.pickPet(pool(), 0, 0.999999, 0.999999).rarity, "legendary");
 });
 
 test("a workout is compared with others like it, not with every workout", () => {
@@ -110,20 +221,25 @@ test("opening an egg: new pet, then points for a duplicate, same answer twice", 
   const u = someone(), other = someone();
   const ids = [3, 2].map(d => { const s = pastLift(u, d, bench, sets(4, 50)); r.rollFor(u, s, "UTC", rng(0, 0.6, 0)); return rolls(u).at(-1).id; });
   assert.equal(r.getPets(u).eggs.length, 2);
-  assert.ok(!JSON.stringify(r.getPets(u)).includes("nebkit"), "the page isn't told what's inside");
+  assert.ok(!JSON.stringify(r.getPets(u).eggs).includes("nebkit"), "the page isn't told what's inside");
   refused(() => r.openEgg(other.id, ids[0]), 404);
-  assert.deepEqual(r.openEgg(u.id, ids[0]), { species: "nebkit", duplicate: false, points: 0 });
+  assert.deepEqual(opened(r.openEgg(u.id, ids[0])), { species: "nebkit", duplicate: false, points: 0 });
   assert.equal(r.getPets(u).buddy, "nebkit");
-  for (let i = 0; i < 2; i++) assert.deepEqual(r.openEgg(u.id, ids[1]), { species: "nebkit", duplicate: true, points: 20 });
+  for (let i = 0; i < 2; i++) assert.deepEqual(opened(r.openEgg(u.id, ids[1])), { species: "nebkit", duplicate: true, points: 20 });
   assert.deepEqual([r.getPets(u).points, r.getPets(u).eggs.length, r.getPets(u).pets.length], [20, 0, 1]);
 });
 
-test("one starter each", () => {
-  const u = someone();
-  refused(() => r.petAction(u, { action: "starter", species: "galaxadon" }));
-  r.petAction(u, { action: "starter", species: "flarelet" });
-  refused(() => r.petAction(u, { action: "starter", species: "tidelet" }));
-  assert.deepEqual([r.getPets(u).buddy, r.getPets(u).pets.length], ["flarelet", 1]);
+test("one free first egg, random, with the same answer twice", () => {
+  const u = someone(), v = someone(), w2 = someone();
+  const got = { species: "galaxadon", duplicate: false, points: 0 };
+  // Asking for a species changes nothing: it's always random.
+  assert.deepEqual(opened(r.petAction(u, { action: "starter", species: "nebkit" }, rng(0.995, 0))), got);
+  assert.deepEqual(opened(r.petAction(u, { action: "starter" }, rng(0, 0))), got);
+  assert.deepEqual([r.getPets(u).buddy, r.getPets(u).pets.length], ["galaxadon", 1]);
+  assert.equal(r.petAction(v, { action: "starter" }, rng(0, 0)).species, "blobbit");
+  give(w2, 50);
+  r.petAction(w2, { action: "buy", species: "blobbit" });
+  refused(() => r.petAction(w2, { action: "starter" }));
 });
 
 test("points: buying, shiny colors and a boost, never below zero", () => {
@@ -149,7 +265,7 @@ test("points: buying, shiny colors and a boost, never below zero", () => {
 
 test("nicknames are trimmed, and only for your own pets", () => {
   const u = someone(), other = someone();
-  r.petAction(u, { action: "starter", species: "nebkit" });
+  r.petAction(u, { action: "starter" }, rng(0.6, 0));
   r.petAction(u, { action: "name", species: "nebkit", nickname: "  Sir\n\u202eLiftsalot the Third of Nebula " });
   assert.equal(r.getPets(u).pets[0].nickname, "Sir Liftsalot the Th");
   refused(() => r.petAction(other, { action: "name", species: "nebkit", nickname: "x" }), 404);
@@ -163,7 +279,7 @@ test("nicknames are trimmed, and only for your own pets", () => {
 
 test("off means off, for one person or the whole site, and nothing is lost", () => {
   const u = someone();
-  r.petAction(u, { action: "starter", species: "nebkit" });
+  r.petAction(u, { action: "starter" }, rng(0.6, 0));
   db.prepare("UPDATE users SET pets_on = 0 WHERE id = ?").run(u.id);
   const off = fresh(u), sid = pastLift(u, 1, bench, sets(4, 50));
   r.rollFor(off, sid, "UTC", rng(0, 0, 0));

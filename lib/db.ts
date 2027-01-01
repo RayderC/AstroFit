@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
-import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V10, SCHEMA_V11, seedLibrary } from "./schema";
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, seedLibrary } from "./schema";
 import { isV1Database, migrateFromV1 } from "./migrateV1";
 import { musclesFor } from "./muscleGuess";
 
@@ -55,6 +55,8 @@ const MIGRATIONS: ((db: Database.Database) => void)[] = [
   db => { db.exec(SCHEMA_V10); },
   // 11: pets
   db => { db.exec(SCHEMA_V11); },
+  // 12: pets made by the admin, which evolve
+  db => { db.exec(SCHEMA_V12); },
 ];
 
 /** The schema version this build knows. A backup from a newer build can't be restored into it. */

@@ -333,6 +333,17 @@ CREATE TABLE IF NOT EXISTS sync_ids (
 ) WITHOUT ROWID;
 `;
 
+// 12: pets are made by the admin and can evolve. The 40 built-in ones are gone, from collections too. Unopened eggs and points stay.
+export const SCHEMA_V12 = `
+DELETE FROM pets;
+UPDATE users SET pet_buddy = NULL;
+UPDATE pet_rolls SET species = NULL WHERE opened_at IS NULL;
+ALTER TABLE pets ADD COLUMN level INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pets ADD COLUMN buddy_workouts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pet_rolls ADD COLUMN evolved TEXT;
+ALTER TABLE pet_rolls ADD COLUMN evolved_level INTEGER;
+`;
+
 // 11: pets. One roll per person per day; an egg's pet is decided when it's won and joins the collection when opened.
 export const SCHEMA_V11 = `
 ALTER TABLE users ADD COLUMN pets_on INTEGER NOT NULL DEFAULT 1;

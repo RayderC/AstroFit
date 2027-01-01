@@ -32,7 +32,7 @@ export default function WorkoutPet({ lifted }: { lifted: boolean }) {
   return (
     <div className={`workout-pet ${lifted ? "lifted" : ""}`} aria-hidden>
       {now && <span className={`pet-bubble ${now.mood}`}>{now.text}</span>}
-      <PetSprite key={now?.n ?? 0} id={b.species} shiny={b.shiny} size={52} className={now ? `pet-${now.mood}` : "pet-bob"} />
+      <PetSprite key={now?.n ?? 0} look={b.look} shiny={b.shiny} size={52} live={!now} className={now ? `pet-${now.mood}` : ""} />
     </div>
   );
 }

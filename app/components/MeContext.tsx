@@ -15,7 +15,7 @@ export type Me = {
   /** An admin can turn pets off for everyone. */
   petsAllowed: boolean;
   /** Null while pets are off. */
-  pet: { buddy: PetDTO | null; eggs: number; count: number } | null;
+  pet: { buddy: PetDTO | null; eggs: number; count: number; ready: boolean } | null;
 };
 
 export const MeContext = createContext<{ me: Me; reloadMe: () => void } | null>(null);

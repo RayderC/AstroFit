@@ -1,4 +1,4 @@
-// AstroFit's backups: the database. See lib/backupCore.ts.
+// AstroFit's backups: the database and the pet file. See lib/backupCore.ts.
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
@@ -9,6 +9,7 @@ export const backupConfig: BackupConfig = {
   app: "astrofit",
   dir: process.env.BACKUP_DIR || path.join(path.dirname(DB_PATH), "backups"),
   dbName: "astrofit.db",
+  files: { dir: path.join(path.dirname(DB_PATH), "pets"), prefix: "pets" },
   async snapshot(dest) {
     await db.backup(dest);
     // Recent changes sit in the -wal file until SQLite folds them in, which a small app may not reach for weeks.
