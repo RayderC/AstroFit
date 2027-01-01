@@ -22,6 +22,9 @@ test("migration 9 fills blanks and leaves chosen muscles alone", () => {
   const u = addUser("muscles1");
   const add = (name, p = "[]") => Number(db.prepare("INSERT INTO exercises (name, equipment, primary_muscles, created_by) VALUES (?, 'other', ?, ?)").run(name, p, u.id).lastInsertRowid);
   const fly = add("Chest Fly"), own = add("Low row", '["traps"]'), odd = add("Zercher Thing");
+  // Put back the version 8 layout that migration 9 and later expect.
+  db.exec("DROP TABLE pets; DROP TABLE pet_rolls");
+  for (const c of ["pets_on", "pet_points", "pet_boost", "pet_buddy"]) db.exec(`ALTER TABLE users DROP COLUMN ${c}`);
   db.pragma("user_version = 8");
   migrate(db);
   const get = id => db.prepare("SELECT primary_muscles p FROM exercises WHERE id = ?").get(id).p;

@@ -11,6 +11,8 @@ import LiftCard from "@/app/components/session/LiftCard";
 import CardioCard from "@/app/components/session/CardioCard";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import StravaSend from "@/app/components/session/StravaSend";
+import { FinishPet } from "@/app/components/pets/Egg";
+import WorkoutPet, { petReact } from "@/app/components/pets/WorkoutPet";
 import { useMe } from "@/app/components/MeContext";
 import { api } from "@/lib/client";
 import { keepPage, readKit, refreshKit, useWorkout, type FinishResult } from "@/lib/offline";
@@ -35,7 +37,7 @@ function toLocalInput(iso: string) {
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const { me } = useMe();
+  const { me, reloadMe } = useMe();
   const { s, error, problem, result, act, flush, forget } = useWorkout(Number(id));
   const rest = useRestTimer(Number(id));
   const [, tick] = useState(0);
@@ -63,8 +65,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   }, [id]);
 
   // Rest after a completed set. Inside a superset, only rest after the last exercise of the round.
-  const onSetDone = useCallback((block: LiftBlockDTO) => {
+  const onSetDone = useCallback((block: LiftBlockDTO, record: boolean) => {
     if (!s) return;
+    petReact(record ? "record" : "set");
     if (block.superset != null) {
       const group = s.blocks.filter(b => b.superset === block.superset);
       const idx = group.findIndex(b => b.id === block.id);
@@ -201,6 +204,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         {finished && <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />}
       </div>
 
+      {!finished && <WorkoutPet lifted={rest.active} />}
       <RestTimerBar t={rest} />
 
       {picker && <ExercisePicker onClose={() => setPicker(false)} onPick={addExercises} />}
@@ -227,7 +231,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           </p>
         </Modal>
       )}
-      {showSummary && finished && <SummaryModal data={result ?? { summary: localSummary(s), records: [] }} saved={!!result} onClose={() => router.replace("/")} />}
+      {showSummary && finished && <SummaryModal data={result ?? { summary: localSummary(s), records: [] }} saved={!!result} onClose={() => { reloadMe(); router.replace("/"); }} />}
     </div>
   );
 }
@@ -277,6 +281,7 @@ function SummaryModal({ data, saved, onClose }: { data: FinishResult; saved: boo
         {s.hasCardio && <div><div className="stat-card-label">Cardio</div><div className="stat-card-value sm">{fmtDuration(s.cardioS, { long: true })}</div></div>}
         {s.cardioM > 0 && <div><div className="stat-card-label">Distance</div><div className="stat-card-value sm">{fmtDistance(s.cardioM, me.distanceUnit)} <small>{me.distanceUnit}</small></div></div>}
       </div>
+      {data.pet && <FinishPet result={data.pet} />}
       {data.records.length > 0 && (
         <>
           <div className="section-label" style={{ marginTop: 18 }}>New records</div>
@@ -289,7 +294,7 @@ function SummaryModal({ data, saved, onClose }: { data: FinishResult; saved: boo
       )}
       {saved
         ? <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />
-        : <p className="offline-note">Saved on this phone. It goes to AstroFit, and any new records show up, when you&apos;re back online.</p>}
+        : <p className="offline-note">Saved on this phone. It goes to AstroFit, and any new records{me.pet ? " or eggs" : ""} show up, when you&apos;re back online.</p>}
     </Modal>
   );
 }

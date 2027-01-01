@@ -1,5 +1,6 @@
 import { route, bad } from "@/lib/api";
 import { db } from "@/lib/db";
+import { petsAllowed, petStatus } from "@/lib/repo/pets";
 
 export const GET = route(({ user }) => ({
   id: user.id,
@@ -8,6 +9,9 @@ export const GET = route(({ user }) => ({
   weightUnit: user.weight_unit,
   distanceUnit: user.distance_unit,
   restDefault: user.rest_default,
+  petsOn: !!user.pets_on,
+  petsAllowed: petsAllowed(),
+  pet: petStatus(user),
 }));
 
 export const PATCH = route(({ user, body }) => {
@@ -25,5 +29,6 @@ export const PATCH = route(({ user, body }) => {
     if (!(r >= 0 && r <= 900)) throw bad("Rest must be 0–900 seconds");
     db.prepare("UPDATE users SET rest_default = ? WHERE id = ?").run(r, user.id);
   }
+  if (b.petsOn !== undefined) db.prepare("UPDATE users SET pets_on = ? WHERE id = ?").run(b.petsOn ? 1 : 0, user.id);
   return { ok: true };
 });

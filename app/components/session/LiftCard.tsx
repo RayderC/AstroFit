@@ -10,7 +10,7 @@ import { useReachable } from "@/lib/net";
 import { readKit } from "@/lib/offline";
 import { startingSets, tmpId, type BlockPatch, type OpBody, type SetPatch } from "@/lib/workoutOps";
 import { api, parseNum } from "@/lib/client";
-import { fmtDuration, fmtWeight, parseDuration, toKg } from "@/lib/units";
+import { e1rm, fmtDuration, fmtWeight, parseDuration, toKg } from "@/lib/units";
 import type { ExerciseDTO, LiftBlockDTO, SetDTO, SetKind } from "@/lib/types";
 
 type Draft = { w: string; r: string; d: string };
@@ -26,7 +26,8 @@ export default function LiftCard({ block, finished, act, onSetDone, canSupersetN
   block: LiftBlockDTO;
   finished: boolean;
   act: (op: OpBody) => void;
-  onSetDone: (block: LiftBlockDTO) => void;
+  /** `record`: that set beat the best estimated max from earlier workouts. */
+  onSetDone: (block: LiftBlockDTO, record: boolean) => void;
   canSupersetNext: boolean;
   inSuperset: boolean;
 }) {
@@ -108,7 +109,10 @@ export default function LiftCard({ block, finished, act, onSetDone, canSupersetN
       },
     }));
     patchSet(s, { ...v, done: true });
-    if (!finished) onSetDone(block);
+    if (finished) return;
+    const max = lt === "weight_reps" && s.kind !== "warmup" && v.weightKg && v.reps ? e1rm(v.weightKg, v.reps) : 0;
+    const today = Math.max(0, ...block.sets.filter(x => x.done && x.id !== s.id && x.kind !== "warmup" && x.weightKg && x.reps).map(x => e1rm(x.weightKg!, x.reps!)));
+    onSetDone(block, block.bestE1rmKg != null && max > Math.max(block.bestE1rmKg, today) + 1e-6);
   }
 
   const blockPatch = (patch: BlockPatch) => act({ t: "block", id: block.id, patch });

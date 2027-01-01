@@ -2,7 +2,9 @@ import { db } from "../db";
 import { bad, HttpError, int, numOrNull, type UserRow } from "../api";
 import type { CardioDTO, PrevSet, SessionDTO, SetKind } from "../types";
 import type { LocalIds, NewSet, Op } from "../workoutOps";
+import type { PetResult } from "../pets";
 import { setPrefs } from "./exercises";
+import { petResult, rollSafely } from "./pets";
 import {
   addCardioBlock, addLiftBlock, addSet, deleteBlock, deleteSet, finishedSummary, finishSession, getSession, moveBlock, ownBlock, ownSession,
   ownSet, pauseSession, toggleSuperset, updateBlock, updateCardio, updateSessionMeta, updateSet,
@@ -18,7 +20,7 @@ export type SyncResult = {
   ids: LocalIds;
   /** Changes that couldn't be made, in words. The rest went through. */
   problems: string[];
-  finish?: ReturnType<typeof finishedSummary>;
+  finish?: ReturnType<typeof finishedSummary> & { pet: PetResult | null };
 };
 
 const positive = (v: unknown) => {
@@ -31,7 +33,7 @@ const positive = (v: unknown) => {
  * Applies changes made on a phone, in order. Each has a key, and one that's already been applied is skipped, so
  * the phone can send again whenever it didn't hear back. One refused change doesn't stop the others.
  */
-export function syncSession(user: UserRow, sessionId: number, body: { ops?: unknown; now?: unknown; full?: unknown }): SyncResult {
+export function syncSession(user: UserRow, sessionId: number, body: { ops?: unknown; now?: unknown; full?: unknown }, tz?: string | null): SyncResult {
   const s = ownSession(user.id, sessionId);
   const ops = body.ops as Op[];
   if (!Array.isArray(ops) || ops.length > MAX_OPS || !ops.every(o => o && typeof o === "object" && typeof o.key === "string" && o.key.length >= 8 && o.key.length <= 64)) {
@@ -46,6 +48,7 @@ export function syncSession(user: UserRow, sessionId: number, body: { ops?: unkn
 
   const problems: string[] = [];
   let finished = false;
+  const wasOpen = !s.ended_at;
   const seen = db.prepare("SELECT 1 FROM sync_ops WHERE session_id = ? AND op_key = ?");
   const mark = db.prepare("INSERT INTO sync_ops (session_id, op_key) VALUES (?, ?)");
   db.transaction(() => {
@@ -63,10 +66,11 @@ export function syncSession(user: UserRow, sessionId: number, body: { ops?: unkn
   })();
 
   const ended = !!ownSession(user.id, sessionId).ended_at;
+  if (finished && ended && wasOpen) rollSafely(user, sessionId, tz);
   return {
     ids: localIds(sessionId), problems,
     ...(body.full || problems.length ? { session: getSession(user, sessionId) } : {}),
-    ...(finished && ended ? { finish: finishedSummary(user.id, sessionId) } : {}),
+    ...(finished && ended ? { finish: { ...finishedSummary(user.id, sessionId), pet: petResult(user, sessionId) } } : {}),
   };
 }
 

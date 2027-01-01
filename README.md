@@ -19,6 +19,7 @@ Self-hosted workout tracker where lifting and cardio are equal parts of the app.
 - **Builder**: generate one workout from focus, time, equipment and goal, or a full weekly program. Pick the split (full body, push/pull/legs, upper/lower, body part and more) and your training days, see weekly sets per muscle, and rebuild any single day. Edit anything before you use it.
 - **Personal plans**: tick **Base it on me** and the builder reads your last few months of workouts, plus your weight, height, body fat and age, to pick the days, split, goal, cardio and sets that suit you, and says why. Muscles you've been neglecting get extra sets, and coming back from a break starts lighter. Optional AI coach notes come from Google Gemini's free tier.
 - **Progress**: weekly volume, sets per muscle, best lifts, weekly distance and time, pace trends, a muscle heatmap, and best efforts (1K to marathon) taken from the fastest stretch of your GPS tracks. Finishing a workout shows any new lifting or cardio records.
+- **Pets**: the first real workout each day has a chance at an egg with one of 40 pixel space creatures, from common to legendary. Lifting more than your own usual and setting records raise the odds; cardio counts at lower odds. Duplicates become points for a pet you're missing, shiny colors or better odds next time. Your pet sits on the home page and cheers during workouts. Turn it off for yourself in Settings or for everyone on the Admin page.
 - **Food**: an optional calorie and macro diary on its own tab. Scan a barcode or search packaged foods from [Open Food Facts](https://world.openfoodfacts.org), add your own foods, and set daily goals.
 - **Body**: weight, body fat and tape measurements, each with its own chart.
 - **Your data**: import a Strong CSV export, and export everything as CSV or JSON.
@@ -27,7 +28,7 @@ Self-hosted workout tracker where lifting and cardio are equal parts of the app.
 - **Update notice**: the Admin page says when a newer image is on Docker Hub. It checks once a day and sends nothing about you.
 - **Installable**: works as a PWA on your phone.
 
-There are no XP, levels, streaks or challenges.
+There are no XP, levels, streaks or challenges. Pets are the one bit of fun, and anyone can turn them off.
 
 ## Quick start
 

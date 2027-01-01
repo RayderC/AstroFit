@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { PetDTO } from "@/lib/pets";
 import type { DistanceUnit, WeightUnit } from "@/lib/units";
 
 export type Me = {
@@ -10,6 +11,11 @@ export type Me = {
   weightUnit: WeightUnit;
   distanceUnit: DistanceUnit;
   restDefault: number;
+  petsOn: boolean;
+  /** An admin can turn pets off for everyone. */
+  petsAllowed: boolean;
+  /** Null while pets are off. */
+  pet: { buddy: PetDTO | null; eggs: number; count: number } | null;
 };
 
 export const MeContext = createContext<{ me: Me; reloadMe: () => void } | null>(null);

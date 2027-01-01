@@ -332,3 +332,35 @@ CREATE TABLE IF NOT EXISTS sync_ids (
   PRIMARY KEY (session_id, kind, tmp)
 ) WITHOUT ROWID;
 `;
+
+// 11: pets. One roll per person per day; an egg's pet is decided when it's won and joins the collection when opened.
+export const SCHEMA_V11 = `
+ALTER TABLE users ADD COLUMN pets_on INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN pet_points INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN pet_boost INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN pet_buddy TEXT;
+CREATE TABLE pets (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  species    TEXT    NOT NULL,
+  nickname   TEXT,
+  owns_shiny INTEGER NOT NULL DEFAULT 0,
+  show_shiny INTEGER NOT NULL DEFAULT 0,
+  source     TEXT    NOT NULL,
+  got_at     TEXT    NOT NULL,
+  PRIMARY KEY (user_id, species)
+) WITHOUT ROWID;
+CREATE TABLE pet_rolls (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+  day        TEXT    NOT NULL,
+  chance     REAL    NOT NULL,
+  won        INTEGER NOT NULL,
+  species    TEXT,
+  points     INTEGER,
+  opened_at  TEXT,
+  created_at TEXT    NOT NULL,
+  UNIQUE (user_id, day)
+);
+CREATE INDEX ix_pet_rolls_session ON pet_rolls(session_id);
+`;

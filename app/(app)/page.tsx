@@ -11,6 +11,7 @@ import SessionRow from "@/app/components/SessionRow";
 import ScreenshotImport from "@/app/components/ScreenshotImport";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
+import HomePet from "@/app/components/pets/HomePet";
 import { api, useApi } from "@/lib/client";
 import { flushAll } from "@/lib/offline";
 import { useReachable } from "@/lib/net";
@@ -39,7 +40,7 @@ function weekStartIso() {
 }
 
 export default function TodayPage() {
-  const { me } = useMe();
+  const { me, reloadMe } = useMe();
   const router = useRouter();
   const weekday = new Date().getDay();
   const url = useMemo(() => `/api/today?weekStart=${encodeURIComponent(weekStartIso())}&weekday=${weekday}`, [weekday]);
@@ -86,6 +87,8 @@ export default function TodayPage() {
         </div>
       </div>
       {err && <p className="form-error" style={{ marginBottom: 12 }}>{err}</p>}
+
+      <HomePet />
 
       <div className="today-start">
         {data.todayRoutine ? (
@@ -179,9 +182,9 @@ export default function TodayPage() {
         <BalanceCard data={data.balance} />
       </div>
 
-      {shot && <ScreenshotImport onClose={() => setShot(false)} onSaved={() => { setShot(false); reload(); }} />}
+      {shot && <ScreenshotImport onClose={() => setShot(false)} onSaved={() => { setShot(false); reload(); reloadMe(); }} />}
       {cardio === "pick" && <ActivityPicker onClose={() => setCardio(null)} onPick={id => setCardio(id)} />}
-      {typeof cardio === "number" && <QuickCardio activityTypeId={cardio} onClose={() => setCardio(null)} onSaved={() => { setCardio(null); reload(); }} />}
+      {typeof cardio === "number" && <QuickCardio activityTypeId={cardio} onClose={() => setCardio(null)} onSaved={() => { setCardio(null); reload(); reloadMe(); }} />}
     </div>
   );
 }

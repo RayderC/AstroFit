@@ -17,7 +17,7 @@ docker rm -f astrofit; docker run -d --name astrofit -p 7090:7090 -v astrofit_da
 ## Product rules
 
 - Lifting and cardio are equal. One session holds both lift and cardio blocks.
-- No gamification: no XP, levels, streaks or challenges.
+- No XP, levels, streaks or challenges. Pets are the one exception (the owner asked for them), and stay optional: off per person in Settings, off for everyone on Admin.
 - Logging follows the Strong app: Previous column, W/D/F set tags, per-exercise rest, supersets, sticky notes.
 - Food tracking is optional and lives on its own tab. It never feeds into workouts.
 
@@ -54,6 +54,13 @@ This is the rule most likely to cause data bugs:
 - `lib/strong.ts` is the pure CSV parser; `lib/repo/strongImport.ts` does matching and writes. Dedupe key is `sessions.source = 'strong'` + `source_key` (raw date + workout name). It deliberately excludes `Workout #`, which can renumber between exports.
 - `lib/migrateV1.ts`: runs before the DB opens when a v1 database (has `xp_events`) is found. It builds into a temp file and swaps it in only when complete. v1 stored raw numbers in an unrecorded unit, hence `V1_WEIGHT_UNIT` / `V1_DISTANCE_UNIT`.
 - `lib/export.ts`: Strong-layout CSV and full JSON backup.
+
+## Pets
+
+- `lib/pets.ts`: species, colors, prices and the odds (`odds`, `rarityOdds`), shared with the pages. `lib/petArt.ts`: the pixel art, as text. To add a pet, add it to both; `tests/pets.test.mjs` checks they match.
+- `lib/repo/pets.ts`: `rollFor()` runs after a workout is finished, once per local day (`pet_rolls` is unique on user and day, and outlives the workout). `effort()` compares the workout with your last six with similar muscles, so leg day is judged against leg days.
+- The pet inside an egg is decided when it's won, but only revealed and added by `openEgg()`. Don't send the species before that.
+- Automatic imports (Strava, Health) don't roll: they don't know the person's time zone. Screenshots, files and quick cardio do, if the workout ended in the last day.
 
 ## Offline workouts
 

@@ -6,9 +6,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, ApiError } from "./client";
 import { isReachable, onReachable, setReachable } from "./net";
 import { addToQueue, applyOp, keepLocalIds, needsFresh, type LocalIds, type Op, type OpBody } from "./workoutOps";
+import type { PetResult } from "./pets";
 import type { OfflineKit, RecordHit, SessionDTO, SessionSummary } from "./types";
 
-export type FinishResult = { summary: SessionSummary; records: RecordHit[] };
+export type FinishResult = { summary: SessionSummary; records: RecordHit[]; pet?: PetResult | null };
 type SyncReply = { session?: SessionDTO; ids: LocalIds; problems: string[]; finish?: FinishResult };
 type Saved = {
   session: SessionDTO;

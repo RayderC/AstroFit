@@ -14,6 +14,8 @@ export type UserRow = {
   weight_unit: "lb" | "kg";
   distance_unit: "mi" | "km";
   rest_default: number;
+  pets_on: number;
+  pet_buddy: string | null;
   created_at: string;
 };
 

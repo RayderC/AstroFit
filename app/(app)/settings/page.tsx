@@ -49,6 +49,15 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {me.petsAllowed && (
+        <div className="card section">
+          <div className="settings-row">
+            <div><div className="settings-label">Pets</div><div className="settings-hint">A chance at an egg after each day&apos;s first workout. Off hides them and keeps your collection.</div></div>
+            <div className="seg">{[true, false].map(v => <button key={String(v)} className={me.petsOn === v ? "on" : ""} onClick={() => set({ petsOn: v })}>{v ? "On" : "Off"}</button>)}</div>
+          </div>
+        </div>
+      )}
+
       <PushCard />
 
       <StravaCard />

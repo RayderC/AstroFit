@@ -1,6 +1,7 @@
 import { route, bad, int } from "@/lib/api";
 import { createSession, getSession, listSessions, startFromBlocks, startFromRoutine, addCardioBlock } from "@/lib/repo/sessions";
 import { db } from "@/lib/db";
+import { rollIfRecent } from "@/lib/repo/pets";
 
 // GET /api/sessions?from=ISO&to=ISO&limit=N
 export const GET = route(({ req, user }) => {
@@ -31,12 +32,14 @@ export const POST = route(({ req, user, body }) => {
     const dur = Number(durationS);
     if (!(dur > 0)) throw bad("Duration required");
     const start = startedAt && !isNaN(Date.parse(startedAt)) ? new Date(startedAt) : new Date(Date.now() - dur * 1000);
-    return db.transaction(() => {
+    const r = db.transaction(() => {
       const id = createSession(user, { name: b.name, tz, startedAt: start.toISOString(), endedAt: new Date(start.getTime() + dur * 1000).toISOString() });
       const blockId = addCardioBlock(user, id, int(activityTypeId, "activity"), { durationS: dur, distanceM: distanceM ?? null });
       db.prepare("UPDATE cardio SET done = 1 WHERE block_id = ?").run(blockId);
       return { id, session: getSession(user, id) };
     })();
+    rollIfRecent(user, r.id, tz);
+    return r;
   }
   return { id: createSession(user, { name: b.name, tz }) };
 });

@@ -1779,10 +1779,64 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; font-family: i
 }
 .offline-note { margin: 16px 0 0; font-size: 13px; color: #fcd34d; }
 
+/* ── Pets ── */
+.pet-sprite { display: block; flex-shrink: 0; }
+.pet-bob { animation: pet-bob 1.2s steps(2, jump-none) infinite alternate; }
+.pet-set { animation: pet-hop 0.45s ease-out 2; }
+.pet-record { animation: pet-spin 0.8s ease-in-out 2; }
+.pet-pop { animation: pet-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes pet-bob { from { transform: translateY(0); } to { transform: translateY(-4%); } }
+@keyframes pet-hop { 50% { transform: translateY(-14px); } }
+@keyframes pet-spin { 50% { transform: translateY(-22px) rotateY(180deg) scale(1.2); } 100% { transform: rotateY(360deg); } }
+@keyframes pet-pop { from { transform: scale(0.2); opacity: 0; } }
+.nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-magenta); margin-left: auto; }
+
+.home-pet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.home-pet-buddy { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.home-pet-buddy b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.home-pet-buddy small { display: block; color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+
+.workout-pet { position: fixed; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 15; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; transition: bottom 0.2s; }
+.workout-pet.lifted { bottom: calc(72px + env(safe-area-inset-bottom)); }
+.pet-bubble { background: var(--surface-3); border: 1px solid var(--border-bright); border-radius: 10px 10px 2px 10px; padding: 3px 9px; margin: 0 6px 6px 0; font-size: 12px; font-weight: 600; }
+.pet-bubble.record { background: #3a2a08; border-color: #fbbf24; color: #fde68a; }
+
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.pet-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; min-width: 0; color: var(--text); font: inherit; cursor: pointer;
+  background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--rarity) 45%, transparent); border-radius: var(--radius-sm);
+}
+.pet-tile:disabled { cursor: default; }
+.pet-tile b { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pet-tile small { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+.pet-tile.missing { border-color: var(--border); }
+.pet-tile.missing b { color: var(--text-muted); }
+.pet-flag { position: absolute; top: 5px; left: 5px; font-family: var(--font-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: rgba(34, 211, 238, 0.15); color: var(--accent-cyan); }
+.starter-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.shiny-buy { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pet-how { margin-top: 10px; font-size: 13px; color: var(--text-muted); }
+.pet-how summary { cursor: pointer; color: var(--accent-cyan); }
+.pet-how p { margin: 8px 0 0; }
+
+.egg-wrap, .egg-reveal { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 14px; }
+.egg-btn { background: none; border: 0; cursor: pointer; padding: 8px; animation: egg-wobble 1.6s ease-in-out infinite; -webkit-tap-highlight-color: transparent; }
+.egg-btn.crack-1 { animation: egg-shake 0.35s linear 2; }
+.egg-btn.crack-2, .egg-btn.crack-3 { animation: egg-shake 0.2s linear infinite; filter: drop-shadow(0 0 14px #ede9fe); }
+@keyframes egg-wobble { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-5deg); } 90% { transform: rotate(5deg); } }
+@keyframes egg-shake { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+.egg-hint { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }
+.egg-glow { padding: 14px 30px; background: radial-gradient(closest-side, color-mix(in srgb, var(--rarity) 45%, transparent), transparent); }
+.rarity-tag { font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--rarity); }
+.egg-name { font-size: 20px; font-weight: 800; margin-top: 2px; }
+.egg-blurb { font-size: 13.5px; color: var(--text-muted); margin: 4px 0 0; max-width: 300px; }
+.finish-pet { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.finish-pet-none { margin: 16px 0 0; font-size: 13px; color: var(--text-muted); }
+
 /* Decoration that loops forever moves in small steps (see steps() above), so the page isn't redrawn 60 times a
    second for changes nobody can see. With Reduce Motion on, it holds still. */
 @media (prefers-reduced-motion: reduce) {
   body::before, .auth-logo, .login-scanline, .circuit-trace, .circuit-node { animation: none; }
   .circuit-trace { stroke-dashoffset: 0; }
   .circuit-node { opacity: 0.6; }
+  .pet-sprite, .egg-btn { animation: none !important; }
 }

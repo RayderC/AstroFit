@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+import Modal from "@/app/components/Modal";
+import Egg from "@/app/components/pets/Egg";
+import PetSprite from "@/app/components/pets/PetSprite";
+import { useMe } from "@/app/components/MeContext";
+import { api, fmtDate, useApi } from "@/lib/client";
+import { BOOST_COST, NICKNAME_MAX, petById, PETS, RARITIES, RARITY_ORDER, STARTERS, type PetDTO, type PetsDTO, type Species } from "@/lib/pets";
+
+const rarityStyle = (s: Species) => ({ "--rarity": RARITIES[s.rarity].color }) as React.CSSProperties;
+
+export default function PetsPage() {
+  const { me, reloadMe } = useMe();
+  const { data, error, reload } = useApi<PetsDTO>(me.pet ? "/api/pets" : null);
+  const [pick, setPick] = useState<Species | null>(null);
+  const [egg, setEgg] = useState<number | null>(null);
+  const [who, setWho] = useState<number | null>(null);
+  const [err, setErr] = useState("");
+
+  if (!me.pet) return <div className="empty-state"><div className="empty-state-title">Pets are off</div><div className="empty-state-desc">{me.petsAllowed ? "Turn them on in Settings." : "An admin turned them off for this site."}</div></div>;
+  if (!data) return <div className="loading">{error ?? "Loading…"}</div>;
+
+  async function act(body: object) {
+    setErr("");
+    try { await api("/api/pets", { body }); await reload(); reloadMe(); return true; }
+    catch (e) { setErr((e as Error).message); return false; }
+  }
+  const mine = new Map(data.pets.map(p => [p.species, p]));
+  const closeEgg = () => { setEgg(null); reload(); reloadMe(); };
+
+  return (
+    <div className="page">
+      <div className="dash-header">
+        <div><h1 className="dash-title">Pets</h1><p className="dash-subtitle">{data.pets.length} of {PETS.length} · {data.points} points</p></div>
+      </div>
+      {err && !pick && <p className="form-error" style={{ marginBottom: 12 }}>{err}</p>}
+
+      {data.others.length > 0 && (
+        <div className="chip-scroll" style={{ marginBottom: 16 }}>
+          <button className={`filter-chip ${who === null ? "active" : ""}`} onClick={() => setWho(null)}>Yours</button>
+          {data.others.map(o => <button key={o.id} className={`filter-chip ${who === o.id ? "active" : ""}`} onClick={() => setWho(o.id)}>{o.username} ({o.count})</button>)}
+        </div>
+      )}
+
+      {who !== null ? <Others key={who} id={who} /> : <>
+        {!STARTERS.some(s => mine.has(s)) && !data.pets.length && (
+          <div className="card section">
+            <div className="card-title">Pick your first pet</div>
+            <p className="settings-hint">The other two can still hatch from eggs later.</p>
+            <div className="starter-row">
+              {STARTERS.map(id => petById(id)!).map(s => (
+                <button key={s.id} className="pet-tile" style={rarityStyle(s)} onClick={() => act({ action: "starter", species: s.id })}>
+                  <PetSprite id={s.id} size={84} className="pet-bob" /><b>{s.name}</b><small>{s.blurb}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.eggs.length > 0 && (
+          <div className="card section home-pet">
+            <span className="home-pet-buddy"><PetSprite id="egg" size={56} /><span><b>{data.eggs.length === 1 ? "An egg is waiting" : `${data.eggs.length} eggs are waiting`}</b><small>From {fmtDate(data.eggs[0].day)}</small></span></span>
+            <button className="btn-primary btn-sm" onClick={() => setEgg(data.eggs[0].id)}>Open</button>
+          </div>
+        )}
+
+        <div className="card section">
+          <div className="settings-row">
+            <div><div className="settings-label">Better odds next workout</div><div className="settings-hint">15% more chance of an egg, and rarer pets are likelier</div></div>
+            <button className="btn-secondary btn-sm" disabled={data.boost || data.points < BOOST_COST} onClick={() => act({ action: "boost" })}>{data.boost ? "Ready" : `${BOOST_COST} points`}</button>
+          </div>
+          <details className="pet-how">
+            <summary>How it works</summary>
+            <p>Your first workout each day has a chance at an egg if it&apos;s at least 4 sets or 10 minutes of cardio. A normal lifting day is 50%. Lifting more than your own usual for that kind of day, and every exercise with a new record, raises it up to 85% and makes rare pets likelier. Cardio is 30% to 55%.</p>
+            <p>A pet you already have turns into points. Points buy a pet you&apos;re missing, shiny colors, or better odds.</p>
+            <p>In a normal egg: {RARITY_ORDER.map(r => `${RARITIES[r].label.toLowerCase()} ${RARITIES[r].weight}%`).join(", ")}.</p>
+          </details>
+        </div>
+
+        <PetGrid have={mine} buddy={data.buddy} onPick={s => { setErr(""); setPick(s); }} />
+      </>}
+
+      {egg !== null && <Modal title="Your egg" onClose={closeEgg} footer={<button className="btn-secondary btn-full" onClick={closeEgg}>Close</button>}><Egg rollId={egg} /></Modal>}
+      {pick && <PetModal key={pick.id} s={pick} pet={mine.get(pick.id)} points={data.points} buddy={data.buddy === pick.id} err={err} act={act} onClose={() => setPick(null)} />}
+    </div>
+  );
+}
+
+function PetGrid({ have, buddy, onPick }: { have: Map<string, PetDTO>; buddy?: string | null; onPick?: (s: Species) => void }) {
+  return <>{RARITY_ORDER.map(r => {
+    const all = PETS.filter(p => p.rarity === r);
+    return (
+      <div key={r} className="section">
+        <div className="section-label" style={{ color: RARITIES[r].color }}>{RARITIES[r].label} · {all.filter(s => have.has(s.id)).length}/{all.length}</div>
+        <div className="pet-grid">
+          {all.map(s => {
+            const p = have.get(s.id);
+            return (
+              <button key={s.id} className={`pet-tile ${p ? "" : "missing"}`} style={rarityStyle(s)} onClick={() => onPick?.(s)} disabled={!onPick}>
+                <PetSprite id={s.id} shiny={p?.shiny} hidden={!p} size={64} />
+                <b>{p ? p.nickname ?? s.name : "???"}</b>
+                {buddy === s.id && <span className="pet-flag">Buddy</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  })}</>;
+}
+
+function Others({ id }: { id: number }) {
+  const { data, error } = useApi<{ username: string; pets: PetDTO[] }>(`/api/pets/${id}`);
+  if (!data) return <div className="loading">{error ?? "Loading…"}</div>;
+  return <PetGrid have={new Map(data.pets.map(p => [p.species, p]))} />;
+}
+
+function PetModal({ s, pet, points, buddy, err, act, onClose }: {
+  s: Species; pet?: PetDTO; points: number; buddy: boolean; err: string; act: (b: object) => Promise<boolean>; onClose: () => void;
+}) {
+  const [name, setName] = useState(pet?.nickname ?? "");
+  const [busy, setBusy] = useState(false);
+  const r = RARITIES[s.rarity];
+  const run = async (b: object) => { setBusy(true); try { await act({ species: s.id, ...b }); } finally { setBusy(false); } };
+  const price = (cost: number) => (points >= cost ? `${cost} points` : `${cost} points (you have ${points})`);
+  return (
+    <Modal title={pet ? pet.nickname ?? s.name : "???"} onClose={onClose}>
+      <div className="egg-reveal" style={rarityStyle(s)}>
+        <div className="egg-glow"><PetSprite id={s.id} shiny={pet?.shiny} hidden={!pet} size={128} className={pet ? "pet-bob" : ""} /></div>
+        <div className="rarity-tag">{r.label}</div>
+        {pet && <div className="egg-name">{s.name}</div>}
+        <p className="egg-blurb">{pet ? s.blurb : "You haven't found this one yet."}</p>
+      </div>
+      {err && <p className="form-error">{err}</p>}
+      {!pet ? (
+        <button className="btn-primary btn-full" disabled={busy || points < r.cost} onClick={() => run({ action: "buy" })}>Get it for {price(r.cost)}</button>
+      ) : (
+        <div className="form-stack">
+          <form className="flex gap-2" onSubmit={e => { e.preventDefault(); run({ action: "name", nickname: name }); }}>
+            <input className="form-input" placeholder="Nickname" aria-label="Nickname" maxLength={NICKNAME_MAX} value={name} onChange={e => setName(e.target.value)} />
+            <button className="btn-secondary" disabled={busy || name.trim() === (pet.nickname ?? "")}>Save</button>
+          </form>
+          {pet.ownsShiny
+            ? <div className="settings-row"><div className="settings-label">Shiny colors</div><div className="seg">{[true, false].map(v => <button key={String(v)} className={pet.shiny === v ? "on" : ""} onClick={() => run({ action: "showShiny", on: v })}>{v ? "On" : "Off"}</button>)}</div></div>
+            : <button className="btn-secondary btn-full shiny-buy" disabled={busy || points < r.shiny} onClick={() => run({ action: "shiny" })}><PetSprite id={s.id} shiny size={28} /> Shiny colors for {price(r.shiny)}</button>}
+          <button className={`${buddy ? "btn-ghost" : "btn-primary"} btn-full`} disabled={busy} onClick={() => run({ action: "buddy", species: buddy ? null : s.id })}>{buddy ? "Stop showing as your buddy" : "Make it your buddy"}</button>
+          <p className="form-hint" style={{ textAlign: "center" }}>Yours since {fmtDate(pet.gotAt)}</p>
+        </div>
+      )}
+    </Modal>
+  );
+}

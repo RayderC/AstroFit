@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "@/app/components/Icon";
 import { MeContext, type Me } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
@@ -19,6 +19,7 @@ const NAV = [
   { href: "/builder", label: "Builder", icon: "builder" },
   { href: "/exercises", label: "Exercises", icon: "exercises" },
   { href: "/body", label: "Body", icon: "body" },
+  { href: "/pets", label: "Pets", icon: "pet" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
@@ -37,6 +38,7 @@ function isActive(path: string, href: string) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
+  const inSession = path.startsWith("/session/");
   const [open, setOpen] = useState(false);
   const { data: me, error, reload } = useApi<Me>("/api/me", () => savedMe<Me>());
   const { data: serverActive, reload: reloadActive } = useApi<{ session: { id: number; name: string } | null }>("/api/sessions/active");
@@ -49,7 +51,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { if (me) saveMe(me); }, [me]);
   useEffect(() => { if (me && online && serverActive) prune(serverActive.session?.id ?? null); }, [me, online, serverActive]);
-  useEffect(() => { if (online && !pending.count) reloadActive(); }, [online, pending.count, reloadActive]);
+  const hadUnsent = useRef(false);
+  useEffect(() => {
+    if (pending.count) { hadUnsent.current = true; return; }
+    if (!online || !hadUnsent.current) return;
+    // Something just got through: a workout may have ended, and may have left an egg.
+    hadUnsent.current = false;
+    reloadActive();
+    if (!inSession) reload();
+  }, [online, pending.count, inSession, reloadActive, reload]);
 
   useEffect(() => { setOpen(false); reloadActive(); }, [path, reloadActive]);
 
@@ -82,8 +92,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!me) return <div className="loading" style={{ minHeight: "100vh" }}>{error ?? "Loading…"}</div>;
 
-  const inSession = path.startsWith("/session/");
-  const nav = me.isAdmin ? [...NAV, { href: "/admin", label: "Admin", icon: "admin" }] : NAV;
+  const nav = NAV.filter(n => n.href !== "/pets" || me.pet);
+  if (me.isAdmin) nav.push({ href: "/admin", label: "Admin", icon: "admin" });
 
   return (
     <MeContext.Provider value={{ me, reloadMe: reload }}>
@@ -105,7 +115,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             {nav.map(n => (
               <Link key={n.href} href={n.href} className={`sidebar-item ${isActive(path, n.href) ? "active" : ""}`}>
                 <Icon name={n.icon} />
-                {n.label}
+                {n.label}{n.href === "/pets" && !!me.pet?.eggs && <span className="nav-dot" title="An egg is waiting" />}
               </Link>
             ))}
           </nav>

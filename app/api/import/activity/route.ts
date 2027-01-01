@@ -1,5 +1,6 @@
 import { bad, HttpError, route } from "@/lib/api";
 import { parseActivityFile, saveIncoming, type Incoming } from "@/lib/cardioImport";
+import { rollIfRecent } from "@/lib/repo/pets";
 import crypto from "crypto";
 
 const MAX = 50 * 1024 * 1024;
@@ -38,5 +39,8 @@ export const POST = route(async ({ req, user }) => {
   const notes = (q.get("notes") ?? "").slice(0, 2000);
   if (notes) a.notes = notes;
   const key = stravaId ?? `${a.start}|${crypto.createHash("sha1").update(a.kind).digest("hex").slice(0, 8)}`;
-  return saveIncoming(user.id, source, key, a, req.headers.get("x-time-zone"));
+  const tz = req.headers.get("x-time-zone");
+  const r = saveIncoming(user.id, source, key, a, tz);
+  if (r.imported && r.sessionId) rollIfRecent(user, r.sessionId, tz);
+  return r;
 }, { raw: true });

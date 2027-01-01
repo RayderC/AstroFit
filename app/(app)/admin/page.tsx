@@ -78,10 +78,29 @@ export default function AdminPage() {
         <p className="settings-hint">On Google&apos;s free tier, what&apos;s sent to Gemini may be used to improve Google&apos;s products. Coach notes send training and body stats and the plan, never names or usernames. Reading a screenshot sends the whole picture, including any name or map in it.</p>
         <StravaSetup />
       </div>
+      <PetsSwitch />
       <SsoSetup appName="AstroFit" />
       <BackupsCard appName="AstroFit" what="every workout, routine, food and body entry" />
       {creating && <CreateUser onClose={() => setCreating(false)} onDone={() => { setCreating(false); reload(); }} />}
       {editingUser && <EditUser user={editingUser} self={editingUser.id === me.id} onClose={() => setEditingUser(null)} onDone={() => { setEditingUser(null); act(async () => {}); }} />}
+    </div>
+  );
+}
+
+function PetsSwitch() {
+  const { reloadMe } = useMe();
+  const { data, setData } = useApi<{ on: boolean }>("/api/admin/pets");
+  async function set(on: boolean) {
+    setData(await api<{ on: boolean }>("/api/admin/pets", { method: "PUT", body: { on } }));
+    reloadMe();
+  }
+  if (!data) return null;
+  return (
+    <div className="card section">
+      <div className="settings-row">
+        <div><div className="settings-label">Pets for everyone</div><div className="settings-hint">Off hides pets for the whole site. Collections are kept. Each person can also turn theirs off in Settings.</div></div>
+        <div className="seg">{[true, false].map(v => <button key={String(v)} className={data.on === v ? "on" : ""} onClick={() => set(v)}>{v ? "On" : "Off"}</button>)}</div>
+      </div>
     </div>
   );
 }
