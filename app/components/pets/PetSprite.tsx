@@ -1,12 +1,12 @@
 import { memo } from "react";
 import type { Look } from "@/lib/pets";
 
-/** A pet's picture. `hidden` shows only its shape, for pets you don't have yet. `live`: let it move, if its level is animated. */
-function PetSprite({ look, shiny = false, hidden = false, live = false, size = 64, className = "" }: { look: Look; shiny?: boolean; hidden?: boolean; live?: boolean; size?: number; className?: string }) {
+/** A pet's picture. `hidden` shows only its shape, for pets you don't have yet. `live`: let it move, if its level is animated. `lazy`: load it when it's scrolled to, for long lists. */
+function PetSprite({ look, shiny = false, hidden = false, live = false, lazy = false, size = 64, className = "" }: { look: Look; shiny?: boolean; hidden?: boolean; live?: boolean; lazy?: boolean; size?: number; className?: string }) {
   const art = shiny && look.shiny ? look.shiny : look.art;
   const filter = hidden ? "brightness(0) invert(0.22)" : shiny && !look.shiny ? "hue-rotate(150deg) saturate(1.2)" : undefined;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className={`pet-sprite ${art.pixel ? "pixel" : ""} ${live && look.motion ? `pet-${look.motion}` : ""} ${className}`} src={art.src} width={size} height={size} style={{ filter }} alt="" draggable={false} />;
+  return <img loading={lazy ? "lazy" : undefined} className={`pet-sprite ${art.pixel ? "pixel" : ""} ${live && look.motion ? `pet-${look.motion}` : ""} ${className}`} src={art.src} width={size} height={size} style={{ filter }} alt="" draggable={false} />;
 }
 export default memo(PetSprite);
 

@@ -61,7 +61,7 @@ export default function PetEditorPage() {
             <div className="pet-grid" style={{ marginTop: 12 }}>
               {pets.map(p => (
                 <button key={p.id} className="pet-tile" style={{ "--rarity": RARITIES[p.rarity].color } as React.CSSProperties} onClick={() => setEdit({ set: s.id, pet: p })}>
-                  <PetSprite look={p.forms[0]} size={64} /><b>{p.forms[0].name}</b>
+                  <PetSprite look={p.forms[0]} lazy size={64} /><b>{p.forms[0].name}</b>
                   <small>{p.forms.length === 1 ? "1 form" : `${p.forms.length} forms`}</small>
                 </button>
               ))}

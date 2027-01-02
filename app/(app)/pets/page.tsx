@@ -101,17 +101,19 @@ const shown = (l: PetLibrary, have: Map<string, PetDTO>) => { const on = new Set
 
 function PetGrid({ library, have, buddy, onPick }: { library: PetLibrary; have: Map<string, PetDTO>; buddy?: string | null; onPick?: (s: PetSpecies) => void }) {
   const list = shown(library, have);
-  return <>{library.sets.map(set => {
-    const all = list.filter(s => s.set === set.id).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
-    return all.length > 0 && (
-      <div key={set.id} className="section">
-        <div className="section-label">{set.name} · {all.filter(s => have.has(s.id)).length}/{all.length}</div>
+  const sets = library.sets.map(set => ({ set, all: list.filter(s => s.set === set.id).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity)) })).filter(x => x.all.length);
+  return <>{sets.map(({ set, all }, i) => {
+    const got = all.filter(s => have.has(s.id)).length;
+    // The first set and any with a pet in it start open. A closed one doesn't load its pictures.
+    return (
+      <details key={set.id} className="section pet-set-list" open={i === 0 || got > 0}>
+        <summary className="section-label">{set.name} · {got}/{all.length}</summary>
         <div className="pet-grid">
           {all.map(s => {
             const p = have.get(s.id);
             return (
               <button key={s.id} className={`pet-tile ${p ? "" : "missing"}`} style={rarityStyle(s.rarity)} onClick={() => onPick?.(s)} disabled={!onPick}>
-                <PetSprite look={p?.look ?? s.forms[0]} shiny={p?.shiny} hidden={!p} size={64} />
+                <PetSprite look={p?.look ?? s.forms[0]} shiny={p?.shiny} hidden={!p} live={!!p} lazy size={64} />
                 <b>{p ? p.nickname ?? p.look.name : "???"}</b>
                 {buddy === s.id && <span className="pet-flag">Buddy</span>}
                 {p && s.forms.length > 1 && <span className="pet-flag level">Lv {p.level}</span>}
@@ -119,7 +121,7 @@ function PetGrid({ library, have, buddy, onPick }: { library: PetLibrary; have: 
             );
           })}
         </div>
-      </div>
+      </details>
     );
   })}</>;
 }
