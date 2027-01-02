@@ -42,6 +42,9 @@ export type PetLibrary = { sets: PetSet[]; pets: PetSpecies[] };
 /** What can hatch or be bought right now. */
 export const hatchable = (l: PetLibrary) => { const on = new Set(l.sets.filter(s => s.on).map(s => s.id)); return l.pets.filter(x => on.has(x.set)); };
 
+/** How often an egg hatches shiny. */
+export const SHINY_CHANCE = 1 / 50;
+
 /** The places of the forms that `i` can evolve into. */
 export const nextForms = (forms: PetForm[], i: number) => forms.flatMap((f, j) => (f.from === i ? [j] : []));
 /** The places from the first form up to `i`. Its length is the level. */
@@ -107,7 +110,7 @@ export type PetResult = { evolved?: Evolved; choose?: string } & (
   | { state: "egg"; rollId: number; opened: boolean }
   | { state: "none"; chance: number }
   | { state: "small" } | { state: "used" } | { state: "empty" });
-export type OpenedEgg = { species: string; rarity: Rarity; look: Look; duplicate: boolean; points: number };
+export type OpenedEgg = { species: string; rarity: Rarity; look: Look; shiny: boolean; duplicate: boolean; points: number };
 export type PetsDTO = {
   pets: PetDTO[]; points: number; boost: boolean; buddy: string | null;
   eggs: { id: number; day: string }[];

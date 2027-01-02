@@ -4,7 +4,7 @@ import { bad, notFound, type UserRow } from "../api";
 import { getSetting } from "../settings";
 import { localDay, safeTz } from "../tz";
 import {
-  BOOST_COST, formPath, hatchable, nextForms, NICKNAME_MAX, odds, pickPet, RARITIES, type Effort, type Evolved, type Look, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO, type PetSpecies,
+  BOOST_COST, formPath, hatchable, nextForms, NICKNAME_MAX, odds, pickPet, RARITIES, SHINY_CHANCE, type Effort, type Evolved, type Look, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO, type PetSpecies,
 } from "../pets";
 import { library, petById } from "../petFile";
 import { recordsIn } from "./sessions";
@@ -146,19 +146,21 @@ export function petResult(user: UserRow, sessionId: number): PetResult | null {
 }
 
 /** Same answer however many times it's asked, in case the first one got lost. */
-export function openEgg(userId: number, rollId: number): OpenedEgg {
+export function openEgg(userId: number, rollId: number, rng: () => number = random): OpenedEgg {
   return db.transaction(() => {
-    const r = db.prepare("SELECT * FROM pet_rolls WHERE id = ? AND user_id = ? AND won = 1").get(rollId, userId) as (Roll & { points: number | null }) | undefined;
+    const r = db.prepare("SELECT * FROM pet_rolls WHERE id = ? AND user_id = ? AND won = 1").get(rollId, userId) as (Roll & { points: number | null; shiny: number }) | undefined;
     if (!r) throw notFound("Egg not found");
     // The pet may have been deleted while the egg waited. Then something else is in there.
-    const p = petById(r.species) ?? (r.opened_at ? null : pickPet(hatchable(library()), 0, random(), random()));
+    const p = petById(r.species) ?? (r.opened_at ? null : pickPet(hatchable(library()), 0, rng(), rng()));
     if (!p) throw r.opened_at ? notFound("That pet isn't around any more") : bad("There are no pets to hatch yet. Your egg will wait");
-    if (r.opened_at) return { ...hatched(p), duplicate: r.points != null, points: r.points ?? 0 };
-    const isNew = addPet(userId, p.id, "workout");
+    if (r.opened_at) return { ...hatched(p, !!r.shiny), duplicate: r.points != null, points: r.points ?? 0 };
+    const isNew = addPet(userId, p.id, "workout"), shiny = rng() < SHINY_CHANCE;
+    // A shiny one of a pet they already have gives theirs the colors too.
+    if (shiny) makeShiny(userId, p.id);
     const points = isNew ? null : RARITIES[p.rarity].dup;
     if (points) db.prepare("UPDATE users SET pet_points = pet_points + ? WHERE id = ?").run(points, userId);
-    db.prepare("UPDATE pet_rolls SET opened_at = ?, points = ?, species = ? WHERE id = ?").run(nowIso(), points, p.id, rollId);
-    return { ...hatched(p), duplicate: !isNew, points: points ?? 0 };
+    db.prepare("UPDATE pet_rolls SET opened_at = ?, points = ?, species = ?, shiny = ? WHERE id = ?").run(nowIso(), points, p.id, shiny ? 1 : 0, rollId);
+    return { ...hatched(p, shiny), duplicate: !isNew, points: points ?? 0 };
   })();
 }
 
@@ -170,7 +172,8 @@ type PetRow = { species: string; nickname: string | null; owns_shiny: number; sh
 const formAt = (p: PetSpecies, level: number) => Math.min(level, p.forms.length) - 1;
 const lookOf = ({ name, blurb, art, shiny, motion }: Look): Look => ({ name, blurb, art, shiny, motion });
 /** Eggs only ever give level 1. */
-const hatched = (p: PetSpecies) => ({ species: p.id, rarity: p.rarity, look: lookOf(p.forms[0]) });
+const hatched = (p: PetSpecies, shiny: boolean) => ({ species: p.id, rarity: p.rarity, look: lookOf(p.forms[0]), shiny });
+const makeShiny = (userId: number, species: string) => { db.prepare("UPDATE pets SET owns_shiny = 1, show_shiny = 1 WHERE user_id = ? AND species = ?").run(userId, species); };
 
 /** False if they already had one. The first pet becomes the buddy. */
 function addPet(userId: number, species: string, source: string) {
@@ -241,16 +244,18 @@ export function petAction(user: UserRow, b: { action?: unknown; species?: unknow
     switch (b.action) {
       case "starter": {
         // The free first egg. Asking again gives the same answer, in case the first one got lost.
-        const rows = db.prepare("SELECT species, source FROM pets WHERE user_id = ?").all(user.id) as { species: string; source: string }[];
+        const rows = db.prepare("SELECT species, source, owns_shiny FROM pets WHERE user_id = ?").all(user.id) as { species: string; source: string; owns_shiny: number }[];
         const mine = rows.filter(x => petById(x.species)), had = mine.find(x => x.source === "starter");
-        if (had) return { ...hatched(petById(had.species)!), duplicate: false, points: 0 };
+        if (had) return { ...hatched(petById(had.species)!, !!had.owns_shiny), duplicate: false, points: 0 };
         if (mine.length) throw bad("You already have your first pet");
         const p = pickPet(hatchable(library()), 0, rng(), rng());
         if (!p) throw bad("There are no pets to hatch yet");
         addPet(user.id, p.id, "starter");
-        return { ...hatched(p), duplicate: false, points: 0 };
+        const shiny = rng() < SHINY_CHANCE;
+        if (shiny) makeShiny(user.id, p.id);
+        return { ...hatched(p, shiny), duplicate: false, points: 0 };
       }
-      case "open": return openEgg(user.id, Number(b.rollId) || 0);
+      case "open": return openEgg(user.id, Number(b.rollId) || 0, rng);
       case "buy": {
         const p = hatchable(library()).find(x => x.id === b.species);
         if (!p) throw bad("You can't get that pet right now");
@@ -261,7 +266,7 @@ export function petAction(user: UserRow, b: { action?: unknown; species?: unknow
         const { row, pet } = own(user.id, b.species);
         if (row.owns_shiny) throw bad("You already have its shiny colors");
         spend(user.id, RARITIES[pet.rarity].shiny);
-        db.prepare("UPDATE pets SET owns_shiny = 1, show_shiny = 1 WHERE user_id = ? AND species = ?").run(user.id, pet.id);
+        makeShiny(user.id, pet.id);
         return;
       }
       case "showShiny": {

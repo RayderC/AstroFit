@@ -251,6 +251,22 @@ test("opening an egg: new pet, then points for a duplicate, same answer twice", 
   assert.deepEqual([r.getPets(u).points, r.getPets(u).eggs.length, r.getPets(u).pets.length], [20, 0, 1]);
 });
 
+test("an egg can hatch shiny, and a shiny duplicate colors the one you have", () => {
+  const u = someone(), v = someone();
+  const egg = d => { const s = pastLift(u, d, bench, sets(4, 50)); r.rollFor(u, s, "UTC", rng(0, 0.6, 0)); return rolls(u).at(-1).id; };
+  const mine = () => { const p = r.getPets(u).pets[0]; return [p.ownsShiny, p.shiny]; };
+  const a = egg(4), b = egg(3), c = egg(2);
+  assert.equal(r.openEgg(u.id, a, rng(pets.SHINY_CHANCE)).shiny, false);
+  assert.deepEqual(mine(), [false, false]);
+  const got = r.openEgg(u.id, b, rng(0));
+  assert.deepEqual([got.shiny, got.duplicate, got.points, mine()], [true, true, 20, [true, true]]);
+  assert.deepEqual(r.openEgg(u.id, b, rng(0.9)), got); // the same answer twice
+  assert.equal(r.openEgg(u.id, c, rng(0.9)).shiny, false);
+  assert.deepEqual(mine(), [true, true], "a plain one never takes the colors away");
+  assert.equal(r.petAction(v, { action: "starter" }, rng(0, 0, 0)).shiny, true);
+  assert.deepEqual([r.petAction(v, { action: "starter" }, rng(0)).shiny, r.getPets(v).pets[0].shiny], [true, true]);
+});
+
 test("one free first egg, random, with the same answer twice", () => {
   const u = someone(), v = someone(), w2 = someone();
   const got = { species: "galaxadon", duplicate: false, points: 0 };

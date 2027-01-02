@@ -333,6 +333,11 @@ CREATE TABLE IF NOT EXISTS sync_ids (
 ) WITHOUT ROWID;
 `;
 
+// 13: an egg can hatch shiny. Kept on the roll, so opening it again gives the same answer.
+export const SCHEMA_V13 = `
+ALTER TABLE pet_rolls ADD COLUMN shiny INTEGER NOT NULL DEFAULT 0;
+`;
+
 // 12: pets are made by the admin and can evolve. The 40 built-in ones are gone, from collections too. Unopened eggs and points stay.
 export const SCHEMA_V12 = `
 DELETE FROM pets;

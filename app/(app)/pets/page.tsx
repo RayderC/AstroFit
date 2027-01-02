@@ -7,7 +7,7 @@ import Egg from "@/app/components/pets/Egg";
 import PetSprite, { EggSprite } from "@/app/components/pets/PetSprite";
 import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, useApi } from "@/lib/client";
-import { BOOST_COST, formPath, hatchable, NICKNAME_MAX, RARITIES, RARITY_ORDER, rarityOdds, type PetDTO, type PetLibrary, type PetsDTO, type PetSpecies, type Rarity } from "@/lib/pets";
+import { BOOST_COST, formPath, hatchable, NICKNAME_MAX, RARITIES, RARITY_ORDER, rarityOdds, SHINY_CHANCE, type PetDTO, type PetLibrary, type PetsDTO, type PetSpecies, type Rarity } from "@/lib/pets";
 
 const rarityStyle = (r: Rarity) => ({ "--rarity": RARITIES[r].color }) as React.CSSProperties;
 
@@ -81,7 +81,7 @@ export default function PetsPage() {
           <details className="pet-how">
             <summary>How it works</summary>
             <p>Your first workout each day has a chance at an egg if it&apos;s at least 4 sets or 10 minutes of cardio. A normal lifting day is 50%. Lifting more than your own usual for that kind of day, and every exercise with a new record, raises it up to 85% and makes rare pets likelier. Cardio is 30% to 55%.</p>
-            <p>Eggs always give a pet&apos;s first form. Each day&apos;s workout with it as your buddy brings it closer to the next one. If it can become more than one thing, you choose.</p>
+            <p>Eggs always give a pet&apos;s first form, and 1 in {Math.round(1 / SHINY_CHANCE)} is shiny. Each day&apos;s workout with it as your buddy brings it closer to the next one. If it can become more than one thing, you choose.</p>
             <p>A pet you already have turns into points. Points buy a pet you&apos;re missing, shiny colors, or better odds.</p>
             <p>In a normal egg: {RARITY_ORDER.filter(r => share[r]).map(r => `${RARITIES[r].label.toLowerCase()} ${Math.round(share[r] * 1000) / 10}%`).join(", ")}.</p>
           </details>

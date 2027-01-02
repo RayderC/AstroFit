@@ -36,10 +36,10 @@ export default function Egg({ rollId, onOpened }: { rollId: number | "first"; on
     return (
       <div className="egg-reveal" style={{ "--rarity": r.color } as React.CSSProperties} role="status"
         ref={el => el?.scrollIntoView({ block: "center", behavior: "smooth" })}>
-        <div className="egg-glow"><PetSprite look={p} size={144} className="pet-pop" /></div>
-        <div className="rarity-tag">{r.label}</div>
-        <div className="egg-name">{got.duplicate ? p.name : `You got ${p.name}!`}</div>
-        <p className="egg-blurb">{got.duplicate ? `You already have this one, so it turned into ${got.points} points.` : p.blurb}</p>
+        <div className="egg-glow"><PetSprite look={p} shiny={got.shiny} size={144} className="pet-pop" /></div>
+        <div className="rarity-tag">{got.shiny ? `Shiny · ${r.label}` : r.label}</div>
+        <div className="egg-name">{got.duplicate ? p.name : `You got ${got.shiny ? "a shiny " : ""}${p.name}!`}</div>
+        <p className="egg-blurb">{got.duplicate ? `You already have this one, so it turned into ${got.points} points.${got.shiny ? " Yours has its shiny colors now!" : ""}` : p.blurb}</p>
       </div>
     );
   }
