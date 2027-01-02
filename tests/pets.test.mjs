@@ -50,7 +50,7 @@ test("the pet file: one readable file, checked before it's used", () => {
   assert.deepEqual(JSON.parse(f.petFileText()), disk);
   const broken = change => { const x = structuredClone(FILE); change(x); return () => f.importPets(x); };
   for (const change of [x => { x.app = "other"; }, x => { x.pets[0].forms = []; }, x => { x.pets[0].set = "none"; }, x => { x.pets[0].rarity = "constructor"; },
-    x => { x.pets[0].forms[0].workouts = 0; }, x => { x.pets[1].id = "blobbit"; }, x => { x.version = 2; },
+    x => { x.pets[0].forms[0].workouts = 0; }, x => { x.pets[1].id = "blobbit"; }, x => { x.version = 99; }, x => { x.pets[0].forms[1].from = 1; }, x => { x.pets[0].forms[2].from = -1; },
     x => { x.pets[0].forms[0].art.src = "data:image/png;base64," + Buffer.from("<svg onload=alert(1)>").toString("base64"); },
     x => { x.pets[0].forms[0].art.src = "https://example.com/a.png"; }]) refused(broken(change));
   // Edited by hand: picked up as it is. Damaged: the last good pets stay, and nothing is saved over it.
@@ -102,15 +102,15 @@ test("a buddy evolves after enough workouts, one a day", () => {
   r.petAction(u, { action: "starter" }, rng(0, 0));
   const go = d => { const s = pastLift(u, d, bench, sets(4, 50)); r.rollFor(u, s, "UTC", rng(0.99)); return r.petResult(u, s); };
   const pet = () => { const p = r.getPets(u).pets[0]; return [p.level, p.look.name, p.next]; };
-  assert.deepEqual(pet(), [1, "Blobbit", { done: 0, need: 2 }]);
+  assert.deepEqual(pet(), [1, "Blobbit", { done: 0, need: 2, choose: null }]);
   assert.equal(go(9).evolved, undefined);
   go(9); // the same day again
-  assert.deepEqual(pet(), [1, "Blobbit", { done: 1, need: 2 }]);
+  assert.deepEqual(pet(), [1, "Blobbit", { done: 1, need: 2, choose: null }]);
   const e = go(8).evolved;
   assert.deepEqual([e.from, e.look.name, e.level], ["Blobbit", "Blobbor", 2]);
   r.petAction(u, { action: "buddy", species: null });
   go(7);
-  assert.deepEqual(pet(), [2, "Blobbor", { done: 0, need: 1 }]);
+  assert.deepEqual(pet(), [2, "Blobbor", { done: 0, need: 1, choose: null }]);
   r.petAction(u, { action: "buddy", species: "blobbit" });
   go(6); go(5);
   assert.deepEqual(pet(), [3, "Blobbking", null]);
@@ -118,6 +118,28 @@ test("a buddy evolves after enough workouts, one a day", () => {
   const s = pastLift(u, 3, bench, sets(4, 50));
   r.rollFor(u, s, "UTC", rng(0, 0, 0));
   assert.deepEqual(opened(r.openEgg(u.id, r.petResult(u, s).rollId)), { species: "blobbit", duplicate: true, points: 10 });
+});
+
+test("a pet with branches waits for you to choose", () => {
+  f.importPets({ ...FILE, pets: [{ id: "forky", set: "one", rarity: "common", forms: [form("Forky", 2), { ...form("Left", 1), from: 0 }, { ...form("Right"), from: 0 }, { ...form("Lefter"), from: 1 }] }] });
+  const u = someone(), other = someone();
+  for (const x of [u, other]) { give(x, 50); r.petAction(x, { action: "buy", species: "forky" }); }
+  const go = d => { const s = pastLift(u, d, bench, sets(4, 50)); r.rollFor(u, s, "UTC", rng(0.99)); return r.petResult(fresh(u), s); };
+  const pet = () => { const p = r.getPets(u).pets[0]; return [p.form, p.level, p.look.name, p.next]; };
+  const evolve = to => r.petAction(u, { action: "evolve", species: "forky", to });
+  assert.equal(go(9).choose, undefined);
+  refused(() => evolve(1)); // not ready
+  const ready = go(8);
+  assert.deepEqual([ready.choose, ready.evolved], ["Forky", undefined]);
+  go(7); // keeps waiting
+  assert.deepEqual(pet(), [0, 1, "Forky", { done: 2, need: 2, choose: [1, 2] }]);
+  for (const to of [0, 3, 9, "1", null]) refused(() => evolve(to));
+  evolve(1);
+  assert.deepEqual(pet(), [1, 2, "Left", { done: 0, need: 1, choose: null }]);
+  refused(() => evolve(2)); // no changing your mind
+  const e = go(6).evolved; // skips over Right, which is not in its line
+  assert.deepEqual([e.from, e.look.name, e.level, pet()], ["Left", "Lefter", 3, [3, 3, "Lefter", null]]);
+  f.deletePet("forky");
 });
 
 test("deleted pets: hidden, back if the pet is, and eggs that held one still open", () => {

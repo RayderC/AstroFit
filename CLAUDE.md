@@ -58,7 +58,7 @@ This is the rule most likely to cause data bugs:
 ## Pets
 
 - The admin makes the pets at `/admin/pets`. There are none built in. They live in `pets/pets.json` next to the database, pictures included, and `lib/petFile.ts` is the only code that reads or writes it. It rereads the file when it changes on disk and checks everything in it, and refuses to save over one it can't read.
-- `lib/pets.ts`: types, prices and the odds (`odds`, `rarityOdds`), shared with the pages. A pet has 1 to 5 forms. Eggs and points only give `forms[0]`; `growBuddy()` does the evolving, one workout a day.
+- `lib/pets.ts`: types, prices and the odds (`odds`, `rarityOdds`), shared with the pages. A pet has 1 to 12 forms; `from` says which one each evolves from, so they can branch. Eggs and points only give `forms[0]`; `growBuddy()` does the evolving, one workout a day, and waits for the `evolve` action when there's a choice. `pets.level` in the database is the form's place counted from 1, not the level people see.
 - `lib/repo/pets.ts`: `rollFor()` runs after a workout is finished, once per local day (`pet_rolls` is unique on user and day, and outlives the workout). `effort()` compares the workout with your last six with similar muscles, so leg day is judged against leg days.
 - A pet someone owns can be deleted by the admin. `toPet()` then hides it and keeps its row, so always go through `petById()` and expect nothing.
 - The pet inside an egg is decided when it's won, but only revealed and added by `openEgg()`. Don't send the species before that.

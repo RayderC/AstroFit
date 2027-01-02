@@ -16,7 +16,7 @@ export const BOOST_COST = 30;
 export const NICKNAME_MAX = 20;
 
 /** The most forms one pet can have, and the limits on what an admin types. */
-export const MAX_LEVELS = 5;
+export const MAX_FORMS = 12;
 export const PET_NAME_MAX = 30;
 export const BLURB_MAX = 140;
 export const MAX_ART_BYTES = 512 * 1024;
@@ -29,15 +29,27 @@ export type Motion = keyof typeof MOTIONS;
 export type Art = { src: string; pixel: boolean };
 /** How a pet looks at one level. Without a shiny picture, the app shifts the colors of the normal one. `motion`: null keeps it still. */
 export type Look = { name: string; blurb: string; art: Art; shiny: Art | null; motion: Motion | null };
-/** `workouts`: how many as your buddy until the next form. The last form doesn't use it. */
-export type PetForm = Look & { workouts: number };
-/** forms[0] is level 1, the only one that comes out of eggs. */
+/**
+ * `from`: the place in `forms` of the one it evolves from, always an earlier one. Null for the first.
+ * `workouts`: how many as your buddy until it evolves. 0 when nothing comes after it.
+ */
+export type PetForm = Look & { from: number | null; workouts: number };
+/** forms[0] is level 1, the only one that comes out of eggs. Two forms from the same one are a choice. */
 export type PetSpecies = { id: string; set: string; rarity: Rarity; forms: PetForm[] };
 export type PetSet = { id: string; name: string; on: boolean };
 export type PetLibrary = { sets: PetSet[]; pets: PetSpecies[] };
 
 /** What can hatch or be bought right now. */
 export const hatchable = (l: PetLibrary) => { const on = new Set(l.sets.filter(s => s.on).map(s => s.id)); return l.pets.filter(x => on.has(x.set)); };
+
+/** The places of the forms that `i` can evolve into. */
+export const nextForms = (forms: PetForm[], i: number) => forms.flatMap((f, j) => (f.from === i ? [j] : []));
+/** The places from the first form up to `i`. Its length is the level. */
+export function formPath(forms: PetForm[], i: number): number[] {
+  const out: number[] = [];
+  for (let j: number | null = i; j != null; j = forms[j].from) out.unshift(j);
+  return out;
+}
 
 export type Effort = {
   kind: "lift" | "cardio";
@@ -82,14 +94,16 @@ export function pickPet(pool: PetSpecies[], luck: number, a: number, b: number):
 
 export type PetDTO = {
   species: string; rarity: Rarity; look: Look; nickname: string | null; shiny: boolean; ownsShiny: boolean; gotAt: string;
-  level: number; levels: number;
-  /** Workouts as your buddy so far, out of how many until the next form. Null at the last form. */
-  next: { done: number; need: number } | null;
+  /** `form` is its place in the species' forms, `level` how many forms it has been. */
+  form: number; level: number;
+  /** Workouts as your buddy so far, out of how many until it evolves. Null at a last form. `choose`: it's ready, and you pick one of these. */
+  next: { done: number; need: number; choose: number[] | null } | null;
 };
 /** A pet that just reached its next form. */
 export type Evolved = { from: string; rarity: Rarity; look: Look; level: number; shiny: boolean };
 /** What finishing a workout did. `small`: too short to count. `used`: today's chance was already taken. `empty`: no pets to hatch. */
-export type PetResult = { evolved?: Evolved } & (
+/** `choose`: the name of your buddy when it's ready and you have to pick what it becomes. */
+export type PetResult = { evolved?: Evolved; choose?: string } & (
   | { state: "egg"; rollId: number; opened: boolean }
   | { state: "none"; chance: number }
   | { state: "small" } | { state: "used" } | { state: "empty" });

@@ -4,7 +4,7 @@ import { bad, notFound, type UserRow } from "../api";
 import { getSetting } from "../settings";
 import { localDay, safeTz } from "../tz";
 import {
-  BOOST_COST, hatchable, NICKNAME_MAX, odds, pickPet, RARITIES, type Effort, type Evolved, type Look, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO, type PetSpecies,
+  BOOST_COST, formPath, hatchable, nextForms, NICKNAME_MAX, odds, pickPet, RARITIES, type Effort, type Evolved, type Look, type OpenedEgg, type PetDTO, type PetResult, type PetsDTO, type PetSpecies,
 } from "../pets";
 import { library, petById } from "../petFile";
 import { recordsIn } from "./sessions";
@@ -103,14 +103,17 @@ export function rollFor(user: UserRow, sessionId: number, tz: string | null | un
   })();
 }
 
-/** The day's workout counts toward the buddy's next form. Returns what it became, if it got there. */
+/** The day's workout counts toward the buddy's next form. Returns what it became, if it got there. With more than one to pick from, it waits for the "evolve" action. */
 function growBuddy(userId: number): { id: string; level: number } | null {
   const r = db.prepare("SELECT p.* FROM users u JOIN pets p ON p.user_id = u.id AND p.species = u.pet_buddy WHERE u.id = ?").get(userId) as PetRow | undefined;
   const p = petById(r?.species);
-  if (!r || !p || r.level >= p.forms.length) return null;
-  const done = r.buddy_workouts + 1, up = done >= p.forms[r.level - 1].workouts;
-  db.prepare("UPDATE pets SET level = ?, buddy_workouts = ? WHERE user_id = ? AND species = ?").run(r.level + (up ? 1 : 0), up ? 0 : done, userId, p.id);
-  return up ? { id: p.id, level: r.level + 1 } : null;
+  if (!r || !p) return null;
+  const at = formAt(p, r.level), to = nextForms(p.forms, at), need = p.forms[at].workouts;
+  if (!to.length) return null;
+  const done = Math.min(need, r.buddy_workouts + 1), up = done >= need && to.length === 1;
+  const level = (up ? to[0] : at) + 1;
+  db.prepare("UPDATE pets SET level = ?, buddy_workouts = ? WHERE user_id = ? AND species = ?").run(level, up ? 0 : done, userId, p.id);
+  return up ? { id: p.id, level } : null;
 }
 
 /** Never gets in the way of saving a workout. */
@@ -131,9 +134,11 @@ export function petResult(user: UserRow, sessionId: number): PetResult | null {
   const r = db.prepare("SELECT * FROM pet_rolls WHERE session_id = ? AND user_id = ?").get(sessionId, user.id) as Roll | undefined;
   if (r) {
     const p = petById(r.evolved), look = p && r.evolved_level ? p.forms[r.evolved_level - 1] : undefined;
+    const before = look?.from != null ? p!.forms[look.from] : undefined;
     const row = p && db.prepare("SELECT * FROM pets WHERE user_id = ? AND species = ?").get(user.id, p.id) as PetRow | undefined;
-    const evolved: { evolved?: Evolved } = p && look && row
-      ? { evolved: { from: row.nickname ?? p.forms[r.evolved_level! - 2].name, rarity: p.rarity, look: lookOf(look), level: r.evolved_level!, shiny: !!row.owns_shiny && !!row.show_shiny } } : {};
+    const buddy = petStatus(user)?.buddy;
+    const evolved: { evolved?: Evolved; choose?: string } = buddy?.next?.choose ? { choose: buddy.nickname ?? buddy.look.name } : p && look && before && row
+      ? { evolved: { from: row.nickname ?? before.name, rarity: p.rarity, look: lookOf(look), level: formPath(p.forms, r.evolved_level! - 1).length, shiny: !!row.owns_shiny && !!row.show_shiny } } : {};
     if (r.won) return { state: "egg", rollId: r.id, opened: !!r.opened_at, ...evolved };
     return r.chance ? { state: "none", chance: r.chance, ...evolved } : { state: "empty", ...evolved };
   }
@@ -161,6 +166,8 @@ export function openEgg(userId: number, rollId: number): OpenedEgg {
 
 type PetRow = { species: string; nickname: string | null; owns_shiny: number; show_shiny: number; got_at: string; level: number; buddy_workouts: number };
 
+/** `level` in the database is the form's place counted from 1. */
+const formAt = (p: PetSpecies, level: number) => Math.min(level, p.forms.length) - 1;
 const lookOf = ({ name, blurb, art, shiny, motion }: Look): Look => ({ name, blurb, art, shiny, motion });
 /** Eggs only ever give level 1. */
 const hatched = (p: PetSpecies) => ({ species: p.id, rarity: p.rarity, look: lookOf(p.forms[0]) });
@@ -176,10 +183,10 @@ function addPet(userId: number, species: string, source: string) {
 function toPet(r: PetRow): PetDTO | null {
   const p = petById(r.species);
   if (!p) return null;
-  const levels = p.forms.length, level = Math.min(r.level, levels), f = p.forms[level - 1];
+  const form = formAt(p, r.level), f = p.forms[form], to = nextForms(p.forms, form), done = Math.min(r.buddy_workouts, f.workouts);
   return {
     species: r.species, rarity: p.rarity, look: lookOf(f), nickname: r.nickname, shiny: !!r.owns_shiny && !!r.show_shiny, ownsShiny: !!r.owns_shiny, gotAt: r.got_at,
-    level, levels, next: level < levels ? { done: Math.min(r.buddy_workouts, f.workouts - 1), need: f.workouts } : null,
+    form, level: formPath(p.forms, form).length, next: to.length ? { done, need: f.workouts, choose: to.length > 1 && done >= f.workouts ? to : null } : null,
   };
 }
 const petsOf = (userId: number) => (db.prepare("SELECT * FROM pets WHERE user_id = ? ORDER BY got_at, species").all(userId) as PetRow[]).map(toPet).filter(p => p !== null);
@@ -228,7 +235,7 @@ export function petStatus(user: UserRow) {
   };
 }
 
-export function petAction(user: UserRow, b: { action?: unknown; species?: unknown; rollId?: unknown; nickname?: unknown; on?: unknown }, rng: () => number = random): OpenedEgg | void {
+export function petAction(user: UserRow, b: { action?: unknown; species?: unknown; rollId?: unknown; nickname?: unknown; on?: unknown; to?: unknown }, rng: () => number = random): OpenedEgg | void {
   if (!petsOn(user)) throw bad("Pets are turned off");
   return db.transaction((): OpenedEgg | void => {
     switch (b.action) {
@@ -270,6 +277,13 @@ export function petAction(user: UserRow, b: { action?: unknown; species?: unknow
         const { pet } = own(user.id, b.species);
         const name = typeof b.nickname === "string" ? [...b.nickname.replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, NICKNAME_MAX).join("") : "";
         db.prepare("UPDATE pets SET nickname = ? WHERE user_id = ? AND species = ?").run(name || null, user.id, pet.id);
+        return;
+      }
+      case "evolve": {
+        const { row, pet } = own(user.id, b.species);
+        const to = toPet(row)?.next?.choose?.find(x => x === b.to);
+        if (to == null) throw bad("It can't evolve into that right now");
+        db.prepare("UPDATE pets SET level = ?, buddy_workouts = 0 WHERE user_id = ? AND species = ?").run(to + 1, user.id, pet.id);
         return;
       }
       case "buddy": {

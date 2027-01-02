@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/client";
 import { RARITIES, type Evolved, type OpenedEgg, type PetResult } from "@/lib/pets";
@@ -64,9 +65,10 @@ function EvolvedCard({ e }: { e: Evolved }) {
 
 /** The pet part of the finish screen. */
 export function FinishPet({ result }: { result: PetResult }) {
-  const evolved = result.evolved && <div className="finish-pet"><EvolvedCard e={result.evolved} /></div>;
+  const evolved = result.evolved ? <div className="finish-pet"><EvolvedCard e={result.evolved} /></div>
+    : result.choose ? <p className="finish-pet-none">{result.choose} is ready to evolve! <Link href="/pets">Choose what it becomes</Link></p> : null;
   if (result.state === "egg") return <>{evolved}{!result.opened && <div className="finish-pet"><div className="section-label">You found an egg!</div><Egg rollId={result.rollId} /></div>}</>;
-  if (result.state === "empty") return evolved ?? null;
+  if (result.state === "empty") return evolved;
   return (
     <>
       {evolved}

@@ -1822,8 +1822,9 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; font-family: i
 .pet-flag.level { left: auto; right: 5px; background: rgba(168, 85, 247, 0.18); color: var(--primary-light); }
 .pet-add { justify-content: center; border-style: dashed; min-height: 120px; }
 .pet-forms { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
-.pet-forms span { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 8px; border: 1px solid transparent; font-size: 11.5px; color: var(--text-muted); }
-.pet-forms .on { border-color: var(--rarity); }
+.pet-forms span, .pet-forms button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 8px; border: 1px solid transparent; font-size: 11.5px; color: var(--text-muted); }
+.pet-forms button { background: none; cursor: pointer; }
+.pet-forms .on, .pet-forms button { border-color: var(--rarity); }
 .pet-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pet-motion { display: flex; align-items: center; gap: 14px; min-height: 42px; }
 .pet-motion .check-row { margin: 0; }

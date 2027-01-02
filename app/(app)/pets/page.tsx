@@ -7,7 +7,7 @@ import Egg from "@/app/components/pets/Egg";
 import PetSprite, { EggSprite } from "@/app/components/pets/PetSprite";
 import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, useApi } from "@/lib/client";
-import { BOOST_COST, hatchable, NICKNAME_MAX, RARITIES, RARITY_ORDER, rarityOdds, type PetDTO, type PetLibrary, type PetsDTO, type PetSpecies, type Rarity } from "@/lib/pets";
+import { BOOST_COST, formPath, hatchable, NICKNAME_MAX, RARITIES, RARITY_ORDER, rarityOdds, type PetDTO, type PetLibrary, type PetsDTO, type PetSpecies, type Rarity } from "@/lib/pets";
 
 const rarityStyle = (r: Rarity) => ({ "--rarity": RARITIES[r].color }) as React.CSSProperties;
 
@@ -66,6 +66,13 @@ export default function PetsPage() {
           </div>
         )}
 
+        {data.pets.filter(p => p.next?.choose).map(p => (
+          <div key={p.species} className="card section home-pet">
+            <span className="home-pet-buddy"><PetSprite look={p.look} shiny={p.shiny} size={56} /><span><b>{p.nickname ?? p.look.name} is ready to evolve</b><small>It can become {p.next!.choose!.length} different things</small></span></span>
+            <button className="btn-primary btn-sm" onClick={() => { setErr(""); setPick(data.library.pets.find(s => s.id === p.species) ?? null); }}>Choose</button>
+          </div>
+        ))}
+
         <div className="card section">
           <div className="settings-row">
             <div><div className="settings-label">Better odds next workout</div><div className="settings-hint">15% more chance of an egg, and rarer pets are likelier</div></div>
@@ -74,7 +81,7 @@ export default function PetsPage() {
           <details className="pet-how">
             <summary>How it works</summary>
             <p>Your first workout each day has a chance at an egg if it&apos;s at least 4 sets or 10 minutes of cardio. A normal lifting day is 50%. Lifting more than your own usual for that kind of day, and every exercise with a new record, raises it up to 85% and makes rare pets likelier. Cardio is 30% to 55%.</p>
-            <p>Eggs always give a pet&apos;s first form. Each day&apos;s workout with it as your buddy brings it closer to the next one.</p>
+            <p>Eggs always give a pet&apos;s first form. Each day&apos;s workout with it as your buddy brings it closer to the next one. If it can become more than one thing, you choose.</p>
             <p>A pet you already have turns into points. Points buy a pet you&apos;re missing, shiny colors, or better odds.</p>
             <p>In a normal egg: {RARITY_ORDER.filter(r => share[r]).map(r => `${RARITIES[r].label.toLowerCase()} ${Math.round(share[r] * 1000) / 10}%`).join(", ")}.</p>
           </details>
@@ -107,7 +114,7 @@ function PetGrid({ library, have, buddy, onPick }: { library: PetLibrary; have: 
                 <PetSprite look={p?.look ?? s.forms[0]} shiny={p?.shiny} hidden={!p} size={64} />
                 <b>{p ? p.nickname ?? p.look.name : "???"}</b>
                 {buddy === s.id && <span className="pet-flag">Buddy</span>}
-                {p && p.levels > 1 && <span className="pet-flag level">Lv {p.level}</span>}
+                {p && s.forms.length > 1 && <span className="pet-flag level">Lv {p.level}</span>}
               </button>
             );
           })}
@@ -129,6 +136,7 @@ function PetModal({ s, pet, canBuy, points, buddy, err, act, onClose }: {
   const [name, setName] = useState(pet?.nickname ?? "");
   const [busy, setBusy] = useState(false);
   const r = RARITIES[s.rarity];
+  const been = pet ? formPath(s.forms, pet.form) : [], choose = pet?.next?.choose;
   const run = async (b: object) => { setBusy(true); try { await act({ species: s.id, ...b }); } finally { setBusy(false); } };
   const price = (cost: number) => (points >= cost ? `${cost} points` : `${cost} points (you have ${points})`);
   return (
@@ -138,12 +146,19 @@ function PetModal({ s, pet, canBuy, points, buddy, err, act, onClose }: {
         <div className="rarity-tag">{r.label}</div>
         {pet && <div className="egg-name">{pet.look.name}</div>}
         <p className="egg-blurb">{pet ? pet.look.blurb : "You haven't found this one yet."}</p>
-        {pet && pet.levels > 1 && (
+        {pet && s.forms.length > 1 && !choose && (
           <div className="pet-forms">
-            {s.forms.map((f, i) => <span key={i} className={i + 1 === pet.level ? "on" : ""}><PetSprite look={f} shiny={pet.shiny} hidden={i + 1 > pet.level} size={44} /><small>Lv {i + 1}</small></span>)}
+            {s.forms.map((f, i) => <span key={i} className={i === pet.form ? "on" : ""}><PetSprite look={f} shiny={pet.shiny} hidden={!been.includes(i)} size={44} /><small>Lv {formPath(s.forms, i).length}</small></span>)}
           </div>
         )}
-        {pet?.next && <p className="egg-blurb">{pet.next.done} of {pet.next.need} workouts as your buddy until it evolves</p>}
+        {pet && choose && <>
+          <p className="egg-blurb">It&apos;s ready to evolve. Pick what it becomes. This can&apos;t be undone.</p>
+          <div className="pet-forms">{choose.map(i => (
+            <button key={i} type="button" disabled={busy} onClick={() => { if (confirm(`Evolve ${pet.nickname ?? pet.look.name} into ${s.forms[i].name}?`)) run({ action: "evolve", to: i }); }}>
+              <PetSprite look={s.forms[i]} shiny={pet.shiny} size={56} /><small>{s.forms[i].name}</small>
+            </button>))}</div>
+        </>}
+        {pet?.next && !choose && <p className="egg-blurb">{pet.next.done} of {pet.next.need} workouts as your buddy until it evolves</p>}
       </div>
       {err && <p className="form-error">{err}</p>}
       {!pet ? canBuy && (

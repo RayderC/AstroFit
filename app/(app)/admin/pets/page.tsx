@@ -62,7 +62,7 @@ export default function PetEditorPage() {
               {pets.map(p => (
                 <button key={p.id} className="pet-tile" style={{ "--rarity": RARITIES[p.rarity].color } as React.CSSProperties} onClick={() => setEdit({ set: s.id, pet: p })}>
                   <PetSprite look={p.forms[0]} size={64} /><b>{p.forms[0].name}</b>
-                  <small>{p.forms.length === 1 ? "1 level" : `${p.forms.length} levels`}</small>
+                  <small>{p.forms.length === 1 ? "1 form" : `${p.forms.length} forms`}</small>
                 </button>
               ))}
               <button className="pet-tile missing pet-add" onClick={() => setEdit({ set: s.id })}><Icon name="plus" size={26} /><b>New pet</b></button>

@@ -6,13 +6,13 @@ import path from "path";
 import { bad, notFound } from "./api";
 import { DB_PATH } from "./db";
 import {
-  BLURB_MAX, MAX_ART_BYTES, MAX_LEVELS, MOTIONS, PET_NAME_MAX, RARITY_ORDER,
+  BLURB_MAX, MAX_ART_BYTES, MAX_FORMS, MOTIONS, PET_NAME_MAX, RARITY_ORDER,
   type Art, type Motion, type PetForm, type PetLibrary, type PetSet, type PetSpecies, type Rarity,
 } from "./pets";
 
 export const PETS_DIR = path.join(path.dirname(DB_PATH), "pets");
 export const PETS_FILE = path.join(PETS_DIR, "pets.json");
-const KIND = "astrofit-pets", VERSION = 1;
+const KIND = "astrofit-pets", VERSION = 2; // 2 added `from`
 const ART_URL = "/api/pets/art/";
 const MAX_PETS = 2000, MAX_SETS = 100;
 
@@ -58,17 +58,20 @@ function art(v: unknown, images: Map<string, Image>, what: string): Art {
 function cleanPet(v: any, sets: PetSet[], images: Map<string, Image>): PetSpecies {
   const forms = Array.isArray(v?.forms) ? v.forms : [];
   const title = text(forms[0]?.name, PET_NAME_MAX) || "A pet";
-  if (!forms.length || forms.length > MAX_LEVELS) throw bad(`${title} needs 1 to ${MAX_LEVELS} levels`);
+  if (!forms.length || forms.length > MAX_FORMS) throw bad(`${title} needs 1 to ${MAX_FORMS} forms`);
   if (!sets.some(s => s.id === v.set)) throw bad(`${title} isn't in a set`);
   if (!RARITY_ORDER.includes(v.rarity)) throw bad(`${title} needs a rarity`);
+  // Without `from` it evolves from the one before it.
+  const from: (number | null)[] = forms.map((f: any, i: number) => (i ? f?.from ?? i - 1 : null));
+  from.forEach((x, i) => { if (i && !(Number.isInteger(x) && x! >= 0 && x! < i)) throw bad(`Form ${i + 1} of ${title} has to evolve from one before it`); });
   return {
     id: idOf(v.id) ?? newId(), set: v.set, rarity: v.rarity as Rarity,
     forms: forms.map((f: any, i: number): PetForm => {
       const name = text(f?.name, PET_NAME_MAX);
-      if (!name) throw bad(`Level ${i + 1} of ${title} needs a name`);
-      const workouts = i < forms.length - 1 ? Number(f.workouts) : 0;
-      if (i < forms.length - 1 && !(Number.isInteger(workouts) && workouts >= 1 && workouts <= 999)) throw bad(`${name} needs 1 to 999 workouts to evolve`);
-      return { name, blurb: text(f.blurb, BLURB_MAX), art: art(f.art, images, name), shiny: f.shiny ? art(f.shiny, images, `shiny ${name}`) : null, motion: Object.hasOwn(MOTIONS, String(f.motion)) ? f.motion as Motion : null, workouts };
+      if (!name) throw bad(`Form ${i + 1} of ${title} needs a name`);
+      const evolves = from.includes(i), workouts = evolves ? Number(f.workouts) : 0;
+      if (evolves && !(Number.isInteger(workouts) && workouts >= 1 && workouts <= 999)) throw bad(`${name} needs 1 to 999 workouts to evolve`);
+      return { name, blurb: text(f.blurb, BLURB_MAX), art: art(f.art, images, name), shiny: f.shiny ? art(f.shiny, images, `shiny ${name}`) : null, motion: Object.hasOwn(MOTIONS, String(f.motion)) ? f.motion as Motion : null, from: from[i], workouts };
     }),
   };
 }

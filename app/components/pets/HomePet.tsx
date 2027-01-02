@@ -30,7 +30,7 @@ export default function HomePet() {
       {buddy && (
         <Link href="/pets" className="home-pet-buddy">
           <PetSprite look={buddy.look} shiny={buddy.shiny} size={72} live />
-          <span><b>{buddy.nickname ?? buddy.look.name}</b><small>{buddy.next ? `${buddy.next.need - buddy.next.done} more ${buddy.next.need - buddy.next.done === 1 ? "workout" : "workouts"} until it evolves` : buddy.look.blurb}</small></span>
+          <span><b>{buddy.nickname ?? buddy.look.name}</b><small>{buddy.next?.choose ? "Ready to evolve! Tap to choose" : buddy.next ? `${buddy.next.need - buddy.next.done} more ${buddy.next.need - buddy.next.done === 1 ? "workout" : "workouts"} until it evolves` : buddy.look.blurb}</small></span>
         </Link>
       )}
       {!buddy && !p.count && <Link href="/pets" className="home-pet-buddy"><EggSprite size={56} /><span><b>Open your first egg</b><small>Then earn more by working out</small></span></Link>}
